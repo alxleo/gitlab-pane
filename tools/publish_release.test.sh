@@ -4,7 +4,8 @@ set -euo pipefail
 repo=$(pwd)
 scratch=$(mktemp -d)
 trap 'rm -r "$scratch"' EXIT
-export RUNNER_TEMP="$scratch" GITHUB_REPOSITORY=fixture/gitlab-pane GH_TOKEN=fixture
+export RUNNER_TEMP="$scratch" GITHUB_REPOSITORY=fixture/gitlab-pane GITHUB_TOKEN=fixture
+unset GH_TOKEN
 export GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
 export RELEASE_FIXTURE="$scratch" PATH="$scratch/bin:$PATH"
 mkdir "$scratch/bin"
@@ -57,14 +58,23 @@ export GITHUB_SHA
 
 attempt() {
   local checkout="$scratch/$1"
+  shift
   git clone --quiet "$remote" "$checkout"
   git -C "$checkout" switch --quiet --detach "$GITHUB_SHA"
   mkdir -p "$checkout/node_modules/.bin"
   ln -s "$repo/node_modules/semantic-release" "$checkout/node_modules/semantic-release"
   ln -s "$repo/node_modules/conventional-changelog-conventionalcommits" "$checkout/node_modules/conventional-changelog-conventionalcommits"
   ln -s /usr/bin/true "$checkout/node_modules/.bin/claude"
-  (cd "$checkout" && bash tools/publish_release.sh)
+  (cd "$checkout" && env "$@" bash tools/publish_release.sh)
 }
+
+reject_without_publishing() {
+  if attempt "$@"; then exit 1; fi
+  test "$(git -C "$remote" rev-parse release)" = "$old"
+  test -z "$(git -C "$remote" tag --list '*0.4.5')"
+}
+
+reject_without_publishing wrong-sha "GITHUB_SHA=$old"
 
 hook="$remote/hooks/update"
 cat > "$hook" <<'SH'
@@ -72,9 +82,7 @@ cat > "$hook" <<'SH'
 test "$1" != refs/tags/plugin-v0.4.5
 SH
 chmod +x "$hook"
-if attempt rejected; then exit 1; fi
-test "$(git -C "$remote" rev-parse release)" = "$old"
-test -z "$(git -C "$remote" tag --list '*0.4.5')"
+reject_without_publishing rejected
 unlink "$hook"
 
 if attempt api-failure; then exit 1; fi
@@ -85,6 +93,8 @@ test "$(git -C "$remote" rev-parse plugin-v0.4.5)" = "$published"
 test "$(git -C "$remote" show release:version)" = 0.4.5
 
 touch "$scratch/allow-create"
+if attempt wrong-ref GITHUB_REF=refs/heads/other; then exit 1; fi
+test ! -e "$scratch/published"
 attempt retry
 attempt repeat
 test "$(git -C "$remote" rev-parse release)" = "$published"

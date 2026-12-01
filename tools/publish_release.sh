@@ -41,7 +41,7 @@ if [[ $published == false ]]; then
   git tag "$tag" "$source"
   git tag "$plugin_tag" "$(git -C "$checkout" rev-parse HEAD)"
 
-  auth=$(printf 'x-access-token:%s' "${GH_TOKEN:?}" | base64 | tr -d '\n')
+  auth=$(printf 'x-access-token:%s' "${GITHUB_TOKEN:?}" | base64 | tr -d '\n')
   printf '::add-mask::%s\n' "$auth"
   git -c "http.extraheader=AUTHORIZATION: basic $auth" push --atomic origin \
     "refs/tags/$plugin_tag:refs/heads/release" "refs/tags/$tag" "refs/tags/$plugin_tag"
