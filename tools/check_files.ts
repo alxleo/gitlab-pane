@@ -5,7 +5,7 @@
 //
 // JSON and YAML parse; no merge-conflict markers, private keys or large files; no `oxlint-` or `eslint-` directive in a
 // script's comments (tools/directives.ts says why that is checked here and not by the linter); text files end with one
-// newline and carry no trailing whitespace. The generated fonts and CHANGELOG.md (written by release-please) are left
+// newline and carry no trailing whitespace. The generated fonts and historical CHANGELOG.md are left
 // alone. tsconfig files, wherever they sit, may carry `//` comments, which TypeScript allows and JSON does not, so those
 // are read with them removed.
 import { execFileSync } from 'node:child_process'

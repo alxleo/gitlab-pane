@@ -1,7 +1,7 @@
 // Packages the ChatGPT plugin: the manifests, and the server with the core it imports and its MCP packages as one
 // plain-JavaScript file, with the panel bundled beside it. An installed plugin is copied out of this repository, so
 // nothing in it may import from outside the package, and the Node that ChatGPT's desktop app finds needs no TypeScript.
-// Both manifests take the mod's version (`.claude-plugin/plugin.json`, which releases raise), so one number names both.
+// Both manifests use the version of the Claude Code plugin.
 //
 //   node --import ./tools/resolve_ts.ts chatgpt/build.ts [--out chatgpt/package] [--version X.Y.Z]
 //
@@ -26,9 +26,9 @@ export function modVersion(): string {
   return manifest.version
 }
 
-/** A manifest of this folder with `version` set. */
-function stamped(file: string, version: string): string {
-  const manifest = parseJson(readFileSync(join(HERE, file), 'utf8'))
+/** A plugin manifest with `version` set. */
+export function stampedManifest(file: string, version: string): string {
+  const manifest = parseJson(readFileSync(file, 'utf8'))
   if (!isRecord(manifest)) {
     throw new Error(`${file} is not a JSON object`)
   }
@@ -38,8 +38,8 @@ function stamped(file: string, version: string): string {
 /** Writes the package's manifests into `into`, each naming `version`. */
 export function writeManifests(into: string, version: string): void {
   mkdirSync(join(into, '.codex-plugin'), { recursive: true })
-  writeFileSync(join(into, 'plugin.json'), stamped('plugin.json', version))
-  writeFileSync(join(into, '.codex-plugin', 'plugin.json'), stamped(join('.codex-plugin', 'plugin.json'), version))
+  writeFileSync(join(into, 'plugin.json'), stampedManifest(join(HERE, 'plugin.json'), version))
+  writeFileSync(join(into, '.codex-plugin', 'plugin.json'), stampedManifest(join(HERE, '.codex-plugin', 'plugin.json'), version))
   cpSync(join(HERE, 'mcp.json'), join(into, 'mcp.json'))
 }
 

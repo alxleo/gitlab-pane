@@ -1,6 +1,6 @@
 // release-tree: the files the plugin ships, copied out of the repository and checked.
 //
-//   node --import ./tools/resolve_ts.ts tools/release_tree.ts build DIR    copy the files named in release-tree/files into DIR (made empty first), then check them
+//   node --import ./tools/resolve_ts.ts tools/release_tree.ts build DIR [VERSION]    build and check the plugin tree
 //   node --import ./tools/resolve_ts.ts tools/release_tree.ts check        build into a scratch directory and check, leaving nothing behind
 //
 // (`npm run release-tree -- build DIR` is the same.) Installing the plugin copies its whole source, and the repository holds
@@ -22,11 +22,11 @@
 // The tree also holds the ChatGPT plugin, built into chatgpt/ by chatgpt/build.ts at the tree's version, beside the Codex
 // marketplace that lists it (release-tree/files). It fails when that package lacks its server or panel, its manifests name
 // another version, or its mcp.json does not name the Agent Plugins schema, without which ChatGPT starts no server.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
-import { buildPackage, modVersion } from '../chatgpt/build.ts'
+import { buildPackage, modVersion, stampedManifest } from '../chatgpt/build.ts'
 import { isRecord, parseJson } from '../hooks/decode.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -456,9 +456,13 @@ function report(tree: string, problems: readonly string[]): number {
 }
 
 /** The tree at `tree`: the listed files, then the ChatGPT plugin built beside them, then every check. */
-async function buildAndCheck(tree: string): Promise<number> {
+async function buildAndCheck(tree: string, version?: string): Promise<number> {
   const copied = build(tree)
-  await buildPackage(join(tree, 'chatgpt'), modVersion())
+  if (version !== undefined) {
+    const manifest = join(tree, '.claude-plugin', 'plugin.json')
+    writeFileSync(manifest, stampedManifest(manifest, version))
+  }
+  await buildPackage(join(tree, 'chatgpt'), version ?? modVersion())
   return report(tree, [...selfCheck(), ...branchFree(readdirSync(ROOT)), ...copied, ...verify(tree), ...verifyChatgpt(tree)])
 }
 
@@ -470,9 +474,9 @@ export const branchFree = (names: readonly string[]): string[] =>
   names.includes(BRANCH) ? [`main has a path named ${BRANCH}, so \`git checkout ${BRANCH}\`, which Codex runs to follow releases, is ambiguous: name it otherwise`] : []
 
 async function main(args: readonly string[]): Promise<number> {
-  const [command, folder] = args
-  if (command === 'build' && folder !== undefined && args.length === 2) {
-    return buildAndCheck(resolve(folder))
+  const [command, folder, version] = args
+  if (command === 'build' && folder !== undefined && args.length <= 3) {
+    return buildAndCheck(resolve(folder), version)
   }
   if (command === 'check' && args.length === 1) {
     const scratch = mkdtempSync(join(tmpdir(), 'release-tree-'))
@@ -482,7 +486,7 @@ async function main(args: readonly string[]): Promise<number> {
       rmSync(scratch, { recursive: true, force: true })
     }
   }
-  console.error('usage: node --import ./tools/resolve_ts.ts tools/release_tree.ts build DIR | check')
+  console.error('usage: node --import ./tools/resolve_ts.ts tools/release_tree.ts build DIR [VERSION] | check')
   return 2
 }
 
