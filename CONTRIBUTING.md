@@ -84,20 +84,15 @@ A document's cost is stated in `COMPLEXITY`, which `schema -- check` verifies. A
 
 ## Releasing
 
-```mermaid
-flowchart LR
-  main["green check on main"] --> pr["release-please keeps a release PR open:<br/>next version, changelog"]
-  pr -->|merge = release| tag["version raised in plugin.json,<br/>tag vX.Y.Z, GitHub release"]
-  tag --> publish["publish job builds the tree<br/>from the tag"]
-  publish --> branch["release branch + tag plugin-vX.Y.Z<br/>(one commit a version, never forced)"]
-```
+| Step | Result |
+| --- | --- |
+| Green CI on `main` | Semantic Release selects a version from the source tags and commits. |
+| Validated release tree | The `release` branch, `plugin-vX.Y.Z` tag and `vX.Y.Z` source tag advance together. |
+| GitHub Release | A failed publish can be retried from the same run and version. |
 
-- While the version is 0.x, `feat:` and `fix:` both raise the patch number (0.4.0 to 0.4.1); `!` or a `BREAKING CHANGE:` footer raises the minor (`bump-patch-for-minor-pre-major` and `bump-minor-pre-major` in `release-please-config.json`). Other kinds wait for one of those.
-- No check starts on the release PR by itself, as GitHub starts no workflow for a PR its own token opened, yet main requires `check` before any merge. To release, close the PR and reopen it as yourself: that starts its checks, and it merges once they pass. A run started by hand (`gh workflow run check.yml --ref <its branch>`) passes on the same commit but does not count, because GitHub ties it to no pull request.
-- Users get the files in `release-tree/files` (`plugin.json`, `hooks/` without the generated types, `types/index.d.ts`, `LICENSE`, `README.md`), and the ChatGPT plugin's built package in `chatgpt/`, and nothing else. A file the mod loads at run time goes in that list; `release-tree -- check` fails otherwise.
-- A team pins `"ref": "plugin-vX.Y.Z"` in its marketplace source (the tree has its own `release-tree/marketplace.json`).
-- The same tree holds the ChatGPT plugin in `chatgpt/`, built by `chatgpt/build.ts` at the release's version, and a Codex marketplace that lists it (`release-tree/codex-marketplace.json`, at `.agents/plugins/marketplace.json`, which ChatGPT's Codex reads before the Claude one). `codex plugin marketplace add alxleo/gitlab-pane --ref release` follows releases; `--ref plugin-vX.Y.Z` pins one. One version names both plugins.
-- The default install reads `.claude-plugin/marketplace.json` on main (`"source": "./"`). Once the first `plugin-v*` tag exists, switch it to `{ "source": "github", "repo": "alxleo/gitlab-pane", "ref": "release" }` in its own commit, and change the README's "That follows main" to "That follows releases".
+While the version is 0.x, `feat:` and `fix:` raise the patch number. A breaking change raises the minor.
+
+Both clients follow `release`. Teams can pin `plugin-vX.Y.Z`. The shipped files are listed in `release-tree/files`.
 
 ## Screenshots
 

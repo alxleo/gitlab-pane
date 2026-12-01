@@ -35,7 +35,9 @@
     // The engine provides these at runtime and its declarations are laid into .claude-plugin/types, so no package holds them.
     "claude-code",
     // graphql-codegen loads its plugin by the name tools/gitlab_schema.ts gives it ('typescript-operations'), which is no import.
-    "@graphql-codegen/typescript-operations"
+    "@graphql-codegen/typescript-operations",
+    // Semantic Release resolves its commit parser preset by name.
+    "conventional-changelog-conventionalcommits"
   ],
   "ignoreIssues": {
     // Written by graphql-codegen with a type for every document and fragment, used or not; the generator is checked by `schema types --check`.

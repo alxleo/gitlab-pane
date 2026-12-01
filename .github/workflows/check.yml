@@ -14,20 +14,8 @@
 # raises each (renovate.json). The newest release is canary.yml's: it moves almost daily, and a break there is the
 # engine's doing, so it opens an issue instead of failing every open pull request.
 #
-# On main, a green check then runs release-please, so nothing is released from a red main. It keeps one pull request
-# open that would release what has landed since the last release: the next version, worked out from the commit
-# messages, and the changelog. Merging that pull request is the release: it raises `version` in
-# .claude-plugin/plugin.json, which is what makes Claude Code offer installed copies the update, and the release job
-# then tags it and publishes the GitHub release. Its settings are release-please-config.json; the last released version
-# is .release-please-manifest.json. That pull request is opened with GITHUB_TOKEN, so no check starts on it by itself,
-# and main requires one: closing and reopening it as a person starts it (CONTRIBUTING.md, Releasing).
-#
-# What a team can pin is not this repository but the tree tools/release_tree.ts builds from the allowlist release-tree/files:
-# the plugin and nothing else. A pull request builds it, validates it and checks that every module it loads is in it, so
-# a broken tree fails there and not at a release. The publish job then commits the tree of a new version to the
-# `release` branch, one commit and one `plugin-v<version>` tag per version, never forced. The tree also holds the ChatGPT
-# plugin (chatgpt/), which a pull request installs from the tree with the Codex CODEX_VERSION pins, as ChatGPT does.
-# See CONTRIBUTING.md, Releasing.
+# Green main publishes both plugins from the same commit. The existing release tree
+# supplies the marketplace branch and immutable plugin tag.
 name: check
 on:
   push:
@@ -102,9 +90,12 @@ jobs:
       - if: steps.markdown-scope.outputs.markdown_only != '1'
         run: npm test
       - if: steps.markdown-scope.outputs.markdown_only != '1'
+        run: bash tools/publish_release.test.sh
+      - if: steps.markdown-scope.outputs.markdown_only != '1'
         name: The release tree builds, validates and loads only what it holds
         run: |
-          node --import ./tools/resolve_ts.ts tools/release_tree.ts build "$RUNNER_TEMP/tree"
+          node --import ./tools/resolve_ts.ts tools/release_tree.ts build "$RUNNER_TEMP/tree" 9.9.9
+          jq -e '.version == "9.9.9"' "$RUNNER_TEMP/tree/.claude-plugin/plugin.json"
           claude=node_modules/.bin/claude
           "$claude" plugin validate --strict "$RUNNER_TEMP/tree"
           "$claude" plugin validate --strict "$RUNNER_TEMP/tree/.claude-plugin/marketplace.json"
@@ -162,96 +153,23 @@ jobs:
         with:
           advanced-security: false
 
-  release:
-    needs: [check, scan]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Two quick pushes must not both publish: the second waits for the first.
-    concurrency:
-      group: release
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-    outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-    steps:
-      - id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-
-  # When release-please made a release, puts the plugin's tree at that tag on the `release` branch. It builds from the
-  # tag and not from main, which may hold changes that are not released yet. Re-running the job after a success changes
-  # nothing, and after a failure publishes the same release again.
   publish:
-    needs: release
-    if: needs.release.outputs.release_created == 'true'
+    needs: [check, scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Two publishes must not race for the branch: the second waits for the first.
-    concurrency:
-      group: publish
-      cancel-in-progress: false
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release.outputs.tag_name }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-      # release_tree.ts builds the ChatGPT plugin into the tree with esbuild (chatgpt/build.ts), from package-lock.json.
       - run: npm ci --ignore-scripts
       - run: npm rebuild @anthropic-ai/claude-code
-      - name: Commit the tree to the release branch
+      - run: bash tools/publish_release.sh
         env:
-          TAG: ${{ needs.release.outputs.tag_name }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          node --import ./tools/resolve_ts.ts tools/release_tree.ts build "$RUNNER_TEMP/tree"
-          # What is published passes the same validation as a pull request's tree.
-          node_modules/.bin/claude plugin validate --strict "$RUNNER_TEMP/tree"
-          node_modules/.bin/claude plugin validate --strict "$RUNNER_TEMP/tree/.claude-plugin/marketplace.json"
-          version=$(jq -r .version "$RUNNER_TEMP/tree/.claude-plugin/plugin.json")
-          test "v${version}" = "$TAG"
-          url="https://github.com/${GITHUB_REPOSITORY}.git"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          # `refs/heads/release` exactly: a bare `release` also matches a branch such as `x/release`.
-          if git ls-remote --exit-code --heads "$url" refs/heads/release > /dev/null; then
-            git clone --quiet --branch release --single-branch "$url" "$RUNNER_TEMP/release"
-          else
-            git init --quiet --initial-branch release "$RUNNER_TEMP/release"
-          fi
-          from=$(git rev-parse HEAD)
-          cd "$RUNNER_TEMP/release"
-          git rm -rq --ignore-unmatch .
-          cp -a "$RUNNER_TEMP/tree/." .
-          git add --all
-          tagged=false
-          if git ls-remote --exit-code --tags "$url" "refs/tags/plugin-${TAG}" > /dev/null; then
-            tagged=true
-          fi
-          if git diff --cached --quiet; then
-            # The branch already holds this tree: a re-run after a successful publish, or after one that lost only the tag.
-            if [ "$tagged" = true ]; then
-              echo "::notice::plugin-${TAG} is already published and the release branch holds its tree; nothing to do."
-              exit 0
-            fi
-            git tag "plugin-${TAG}"
-            git -c "http.extraheader=AUTHORIZATION: basic ${auth}" push "$url" "refs/tags/plugin-${TAG}"
-            exit 0
-          fi
-          if [ "$tagged" = true ]; then
-            echo "::error::plugin-${TAG} exists, but the release branch does not hold this tree. A tag is never moved."
-            exit 1
-          fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --quiet -m "release: ${TAG}" -m "The plugin's files at ${GITHUB_REPOSITORY}@${from}, built by tools/release_tree.ts."
-          git tag "plugin-${TAG}"
-          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" push --atomic "$url" release "refs/tags/plugin-${TAG}"
+          GITHUB_TOKEN: ${{ github.token }}

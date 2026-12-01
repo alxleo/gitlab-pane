@@ -45,14 +45,13 @@ For a team, in the project's `.claude/settings.json`:
 ```json
 {
   "extraKnownMarketplaces": {
-    "gitlab-pane": { "source": { "source": "github", "repo": "alxleo/gitlab-pane", "ref": "v0.3.0" } }
+    "gitlab-pane": { "source": { "source": "github", "repo": "alxleo/gitlab-pane", "ref": "plugin-v0.4.4" } }
   },
   "enabledPlugins": { "gitlab-pane@gitlab-pane": true }
 }
 ```
 
-- `ref` pins a [release](https://github.com/alxleo/gitlab-pane/releases); raise it to update. v0.3.0 is the first under the name `gitlab-pane`: an older tag knows only `gitlab-ci`. Without it, every update installs main, which runs with your GitLab and Jira sign-ins.
-- From the first `plugin-v*` tag, `"ref": "plugin-v<version>"` pins too, and installs only the plugin's files.
+- `plugin-v<version>` pins the published plugin files. Without a ref, updates follow the `release` branch.
 - `claude plugin update gitlab-pane@gitlab-pane` updates; a running session keeps its copy until `/reload-plugins`.
 
 ## In ChatGPT
