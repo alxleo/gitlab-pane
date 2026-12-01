@@ -79,7 +79,7 @@
   },
   "overrides": {
     "graphql-config": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.8"
     }
   },
   "allowScripts": {
