@@ -1,12 +1,28 @@
-import { shorten } from './graphemes.ts'
-import { flatOf } from './markdown.ts'
-import { replaceLinks } from './closers.ts'
-import { line, type ModelLine } from './model-text.ts'
-import { isSettled } from './status.ts'
+import { shorten } from './graphemes'
+import { flatOf } from './markdown'
+import { replaceLinks } from './closers'
+import { line, type ModelLine } from './model-text'
+import { isSettled } from './status'
 
 import type { GitLabMarkdown, Job, MrCard, Ran, Stage, Usual } from '../types'
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+
+/**
+ * A line of someone else's words as a drawing takes it: a control character (a carriage return, an escape, a line break) is
+ * refused in drawn text and can blank the whole pane, so each is a space, and runs of spaces are one.
+ */
+export const drawnLine = (text: string): string =>
+  text
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/ {2,}/gu, ' ')
+    .trim()
+
+/** Format marks and blank letters to remove, keeping the joiners and flag tags used to spell visible text. */
+const UNSEEN = /(?!\u{200C}|\u{200D}|[\u{E0020}-\u{E007F}])\p{Cf}|[\u{115F}\u{1160}\u{2800}\u{3164}\u{FFA0}]/gu
+
+/** Keep visible text and the marks that shape it. */
+export const withoutInvisibleMarks = (text: string): string => text.replace(UNSEEN, '')
 
 /** A body's lines of prose: code blocks (a suggestion is one) left out, a link's words kept without its address, pictures dropped. */
 function proseLines(body: GitLabMarkdown): string[] {
@@ -35,7 +51,7 @@ function proseLines(body: GitLabMarkdown): string[] {
 export function excerpt(body: GitLabMarkdown, room = 160): string {
   const first = proseLines(body).find(text => text.replace(/[#*_>\s-]/gu, '').length > 0) ?? ''
   // Underscores stay: in a review they are mostly names (`fn_name`), rarely emphasis.
-  return shorten(first.replace(/^[#>\s]+|[*`]/gu, '').trim(), room)
+  return shorten(drawnLine(first.replace(/^[#>\s]+|[*`]/gu, '')), room)
 }
 
 /** The first paragraph under the headings, as one plain line. */

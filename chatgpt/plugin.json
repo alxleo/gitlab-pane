@@ -3,5 +3,5 @@
   "name": "gitlab-pane",
   "description": "Your open GitLab merge requests beside a ChatGPT conversation.",
   "license": "MIT",
-  "version": "0.4.4"
+  "version": "0.4.5"
 }

@@ -26,7 +26,7 @@ Each wake comes once per pipeline. MRs pinned with `watch_mr`, or with the star 
 
 While the inbox has news and the pane's tabs are out of sight (the pane closed, too narrow to draw, or an MR's page open), a band above the prompt says `Inbox · N new`, in every session; pressing it opens the pane on the Inbox tab. While no session draws the pane, one session with a window still reads the inbox each minute, and no MR list, so the band keeps up.
 
-MRs GitLab says can merge come first, each with its links, approvers and the commit a merge takes. A card's move leads its second line, in the same place on every card: `✓ merge` on an MR GitLab says can merge, pressed twice; `↻ rebase` on one behind its target, which also merges once checks pass when nothing else holds it; and `⇄ hand conflicts to Claude` on one with conflicts in the repo the session works in, which pins it there and asks Claude to resolve them in a subagent. Each is offered only where you may make it, and the card says when it is done or why not. [DESIGN.md](https://github.com/alxleo/gitlab-pane/blob/main/DESIGN.md#moves) has each one.
+MRs GitLab says can merge come first, each with its links, approvers and the commit a merge takes. A card's move leads its second line, in the same place on every card: `✓ merge` on an MR GitLab says can merge, pressed twice; `↻ rebase` on one behind its target, which also merges once checks pass when nothing else holds it; and `⇄ hand conflicts to Claude` on one with conflicts in the repo the session works in, which pins it there and asks Claude to resolve them in a subagent. Each is offered only where you may make it, and the card says when it is done or why not. [DESIGN.md](https://github.com/alxleo/gitlab-pane/blob/main/DESIGN.md#moves) has each one. An MR of yours with fewer reviews asked for than approvals needed shows, faded and badged ＋, up to two people who own its code: those its approval rules name (CODEOWNERS among them; a paid tier's field), the ones who approved most of the project's recent MRs first, or where the rules let any member approve, whoever approved there most. Under the pointer, each says why them; `add Name?`, pressed twice, adds them as a reviewer.
 
 ## Install
 
@@ -38,21 +38,20 @@ Every change is tested on two Claude Code versions: the one CI pins, and the one
 
 Renamed from `gitlab-ci` in 0.3.0. The marketplace tells Claude Code of the rename, so an installed or enabled `gitlab-ci@gitlab-pane` moves to `gitlab-pane@gitlab-pane` by itself. The store (avatars, seen marks) starts empty, the plugin's options may need setting again, and a permission rule for `mcp__gitlab-ci__watch_mr` must be added again as `mcp__gitlab-pane__watch_mr`.
 
-Needs a token with `read_api` per GitLab host (`GITLAB_TOKEN`, `glab auth login`, or `gitlabTokens`); merging, rebasing and replying from the pane need `api`. Jira details need Atlassian's [`acli`](https://developer.atlassian.com/cloud/acli/guides/install-acli/), signed in; moving tickets needs that sign-in to have Jira's permission to transition them.
+Needs a token with `read_api` per GitLab host (`GITLAB_TOKEN`, `glab auth login`, or `gitlabTokens`); merging, rebasing, replying and adding a reviewer from the pane need `api`. Jira details need Atlassian's [`acli`](https://developer.atlassian.com/cloud/acli/guides/install-acli/), signed in; moving tickets needs that sign-in to have Jira's permission to transition them.
 
 For a team, in the project's `.claude/settings.json`:
 
 ```json
 {
   "extraKnownMarketplaces": {
-    "gitlab-pane": { "source": { "source": "github", "repo": "alxleo/gitlab-pane", "ref": "v0.3.0" } }
+    "gitlab-pane": { "source": { "source": "github", "repo": "alxleo/gitlab-pane", "ref": "plugin-v0.4.4" } }
   },
   "enabledPlugins": { "gitlab-pane@gitlab-pane": true }
 }
 ```
 
-- `ref` pins a [release](https://github.com/alxleo/gitlab-pane/releases); raise it to update. v0.3.0 is the first under the name `gitlab-pane`: an older tag knows only `gitlab-ci`. Without it, every update installs main, which runs with your GitLab and Jira sign-ins.
-- From the first `plugin-v*` tag, `"ref": "plugin-v<version>"` pins too, and installs only the plugin's files.
+- `plugin-v<version>` pins the published plugin files. Without a ref, updates follow the `release` branch.
 - `claude plugin update gitlab-pane@gitlab-pane` updates; a running session keeps its copy until `/reload-plugins`.
 
 ## In ChatGPT
@@ -99,19 +98,22 @@ Each ticket moves once per step, as you, and starts from when the setting is tur
 
 ## What it runs
 
-Queries, as you. GitLab is written to only when you press a merge or a rebase, or post a reply you confirmed, and Jira only when `jiraInReview` or `jiraOnMerge` names a status.
+Queries, as you. GitLab is written to only when you press a merge or a rebase, post a reply you confirmed, or confirm adding a reviewer, and Jira only when `jiraInReview` or `jiraOnMerge` names a status.
 
 | Runs | How often | For | Writes (plugin store) |
 |---|---|---|---|
 | GraphQL, per host, by the leader | 30 s while a pinned pipeline runs, else 1 min; after reads where every host failed, 2 min doubling to 10 min; the whole list every 5 min, only what changed between | your open MRs and their merge checks; running and pinned ones not among them, one by one | the snapshot every session draws |
-| GraphQL, one MR | once when you open its page, again when it changes | its description and threads, where a reply to each goes and the lines of the diff it was left on, for this pane only | — |
+| GraphQL, one MR | once when you open its page or a person under its card, again when it changes | its description and threads, where a reply to each goes and the lines of the diff it was left on, for this pane only | — |
 | GraphQL `createNote`, in the session whose page it is | once per press of `post as you`, never sent again on its own | your reply under a thread; then the MR is read whole again, so the thread shows it | — |
 | GraphQL, per raised MR, in a session that draws no pane | 5 min | that MR, so its wakes still fire | — |
 | GraphQL, per repo, by the leader | 30 min, and for a new repo | usual pipeline times | the times |
+| GraphQL, one query per MR, by the leader, after a read | for each open MR of yours that is not a draft and has fewer reviews asked for than approvals needed, once each time it changes, and again at the next read after an ask failed; never again on a host without the field | who GitLab names as eligible to approve it, the rules that name them, and who approved the project's last 30 merged MRs | the suggestions |
+| GraphQL `mergeRequestSetReviewers` (`APPEND`), in the session pressed in | once per confirmed `+ Name`, never sent again on its own | that person as a reviewer, keeping the others; GitLab tells them | — |
 | GraphQL, per host, by the leader; while no session draws the pane, by one session with a window | 1 min | Inbox: to-dos, review queue, your MRs, one per `inboxFollow` entry | the inbox; ✓ seen marks (GitLab's to-dos are untouched) |
 | GraphQL, one query per MR, by whoever reads the inbox (the leader; while no session draws the pane, one session with a window), after the inbox is shown, so a slow answer holds nothing else back; `GET …/merge_requests/<iid>` once for a merge that left no merge commit | 1 min, in the first hour after the merge, for a build that is running or has not started; 10 min, or at once on ↻, for one that failed, was canceled or waits to be run by hand, for one still unfinished after that hour, for a squash commit GitLab would not name, and for anything GitLab did not answer; never again for a build that passed or was skipped; the squash commit, once read, never | the build of the commit each lately merged MR put on its target branch (a pipeline a schedule started is not one), and the squash commit when the merge was a fast-forward | in the inbox's snapshot |
 | GraphQL; with `failureLogs`, `GET …/jobs/<job>/trace` (last 64 KiB, up to 3 jobs), by the leader, or by the raising session if it draws no pane | once, when a raised MR's pipeline fails | why each job failed | in the snapshot |
 | `acli jira workitem search`, in each session that draws | 15 min, and for a new key | ticket status | — |
+| `acli jira workitem search`, one ticket, in the session it is opened in | when you open a ticket under its card, again on opening once 15 min old or after a read that failed | its description and assignee; thirty tickets kept | — |
 | `acli jira workitem search`, then `acli jira workitem transition --key <ticket> --status <status>`, by the leader | after a read, only when a ticket is due a move (a failed ask is tried again after 15 min) | moving a ticket: its key and the status name, nothing else | each step done, as `jira-move:<ticket>><step>` |
 | `curl` via `/bin/sh`, https only, no token, by the leader | once per new face | avatars, at the addresses GitLab gives | the pictures |
 | `glab config get token --host <host>` | once per host per session, again after `/gitlab` or a 401 | a token | — |

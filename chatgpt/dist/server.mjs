@@ -32166,6 +32166,7 @@ function leading(text2, count, size) {
   }
   return found2;
 }
+var WIDE = new RegExp("^(?:[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|\\p{Extended_Pictographic})", "u");
 
 // hooks/model-text.ts
 var brand = (text2) => text2;
@@ -32240,6 +32241,15 @@ var SENT_HOLDS_MS = 4 * 6e4;
 var LOST = "no answer came back: it may have reached GitLab, so look before trying again";
 function liveOf(write, now) {
   return write?.state === "sent" && now - write.at > SENT_HOLDS_MS ? { kind: write.kind, state: "failed", on: write.on, at: write.at, say: LOST } : write;
+}
+var ARMED_MS = 1e4;
+function confirmedPress(kind, held, on, at, does) {
+  const live = liveOf(held, at);
+  if (live?.state === "sent") {
+    return null;
+  }
+  const isConfirmed = live?.state === "armed" && live.kind === kind && live.on === on && at - live.at <= ARMED_MS;
+  return { kind, state: does === "make" && isConfirmed ? "sent" : "armed", on, at };
 }
 var why = (error51) => foreign(error51, 120);
 function refusalOf(error51) {
@@ -32520,6 +32530,14 @@ function replaceSpans(text2, by) {
 var fromGitLab = (text2) => brand2(text2);
 var brand2 = (text2) => text2;
 var EMPTY_MARKDOWN = brand2("");
+function linkMarkdown(label, href) {
+  if (!/^https?:\/\/\S+$/u.test(href)) {
+    return null;
+  }
+  const words = label.replace(/[\\[\]()*_`<>~|!#]/gu, "\\$&");
+  const address = href.replace(/[()<>]/gu, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  return brand2(`[${words}](${address})`);
+}
 var HELD = /\0(\d+)\0/gu;
 function holdCode(text2) {
   const held = [];
@@ -32647,7 +32665,7 @@ var raw = (fragment) => ({
 });
 var brand3 = (text2) => text2;
 var ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
-var escaped = (text2) => text2.replace(/[&<>"']/gu, (char) => ESCAPES[char] ?? char);
+var escaped = (text2) => text2.replace(new RegExp("(?![\\t\\n\\r])\\p{Cc}|\\p{Noncharacter_Code_Point}", "gu"), "").replace(/[&<>"']/gu, (char) => ESCAPES[char] ?? char);
 function svg(parts, ...values) {
   const show = (value) => value === void 0 ? "" : typeof value === "object" ? value[MARKUP2] : escaped(String(value));
   return brand3(parts.reduce((out, text2, i) => out + text2 + show(values[i]), ""));
@@ -32679,6 +32697,23 @@ function isSettled(status) {
       return assertNever2(status);
   }
 }
+var STATUS_WORD = {
+  success: "passed",
+  failed: "failed",
+  running: "running",
+  pending: "queued",
+  created: "not started",
+  manual: "waiting on a manual job",
+  scheduled: "scheduled",
+  skipped: "skipped",
+  canceled: "canceled",
+  canceling: "canceling",
+  preparing: "preparing",
+  waiting_for_resource: "waiting for a resource",
+  waiting_for_callback: "waiting for a callback",
+  unknown: "in a state this pane does not know"
+};
+var markWord = (status) => status === void 0 ? "no pipeline" : STATUS_WORD[status];
 function statusMark(status) {
   switch (status) {
     case "success":
@@ -32750,6 +32785,9 @@ function stageTone(status) {
 
 // hooks/format.ts
 var plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+var drawnLine = (text2) => text2.replace(new RegExp("\\p{Cc}", "gu"), " ").replace(/ {2,}/gu, " ").trim();
+var UNSEEN = new RegExp("(?!\\u{200C}|\\u{200D}|[\\u{E0020}-\\u{E007F}])\\p{Cf}|[\\u{115F}\\u{1160}\\u{2800}\\u{3164}\\u{FFA0}]", "gu");
+var withoutInvisibleMarks = (text2) => text2.replace(UNSEEN, "");
 function proseLines(body) {
   const kept = [];
   let isCode = false;
@@ -32770,7 +32808,7 @@ function proseLines(body) {
 }
 function excerpt(body, room = 160) {
   const first = proseLines(body).find((text2) => text2.replace(/[#*_>\s-]/gu, "").length > 0) ?? "";
-  return shorten(first.replace(/^[#>\s]+|[*`]/gu, "").trim(), room);
+  return shorten(drawnLine(first.replace(/^[#>\s]+|[*`]/gu, "")), room);
 }
 function lead(body, room = 240) {
   const paragraph = flatOf(body).replace(/^#.*$/gmu, "").split(/\n\s*\n/u).map((text2) => text2.trim()).find(Boolean) ?? "";
@@ -32995,7 +33033,6 @@ function verdictOf(card) {
 var trailingOf = (verdict, row) => row.filter((badge) => badge.kind !== "ready" && (verdict.check === null ? badge.kind === "check" || badge.check === void 0 : badge.check !== verdict.check));
 
 // hooks/next-move.ts
-var ARMED_MS = 1e4;
 var MOVES = {
   merge: { label: "\u2713 merge", underWay: "\u2713 merging\u2026", check: null, isMerging: true },
   rebase: { label: "\u21BB rebase", underWay: "\u21BB rebasing\u2026", check: "NEED_REBASE", isMerging: false },
@@ -33006,15 +33043,16 @@ var said = (label, check2) => ({ label, check: check2, press: null, isArmed: fal
 var underWay = (kind) => said(MOVES[kind].underWay, MOVES[kind].check);
 function decidePress(press, held, head2, at) {
   const live = liveOf(held, at);
-  const isSame = live !== void 0 && live.kind === press.kind && live.on === head2;
   if (live?.state === "sent") {
     return null;
   }
   if (press.kind === "conflicts") {
-    return isSame && live.state === "handed" ? null : { kind: "conflicts", state: "handed", on: head2, at };
+    return live?.kind === "conflicts" && live.on === head2 && live.state === "handed" ? null : { kind: "conflicts", state: "handed", on: head2, at };
   }
-  const isConfirmed = !MOVES[press.kind].isMerging || isSame && live.state === "armed";
-  return { kind: press.kind, state: press.does === "make" && isConfirmed ? "sent" : "armed", on: head2, at };
+  if (MOVES[press.kind].isMerging) {
+    return confirmedPress(press.kind, live, head2, at, press.does);
+  }
+  return { kind: press.kind, state: press.does === "make" ? "sent" : "armed", on: head2, at };
 }
 function offered(card, isHere) {
   const { merging, mergeStatus } = card;
@@ -33270,7 +33308,10 @@ function missingFeatures(response) {
     if (code !== "undefinedField") {
       return [];
     }
-    return typeName === "UserMergeRequestInteraction" && fieldName === "reviewState" ? ["hasReviewStates"] : typeName === "MergeRequest" && fieldName === "mergeabilityChecks" ? ["hasMergeVerdict"] : typeName === "Todo" && fieldName === "targetEntity" ? ["hasTodoEntity"] : typeName === "Discussion" && fieldName === "truncatedDiffLines" ? ["hasDiffLines"] : [];
+    return typeName === "UserMergeRequestInteraction" && fieldName === "reviewState" ? ["hasReviewStates"] : typeName === "MergeRequest" && fieldName === "mergeabilityChecks" ? ["hasMergeVerdict"] : typeName === "Todo" && fieldName === "targetEntity" ? ["hasTodoEntity"] : typeName === "Discussion" && fieldName === "truncatedDiffLines" ? ["hasDiffLines"] : (
+      // The Community Edition has no approval state at all; an older paid one has it without the suggestions.
+      typeName === "MergeRequest" && fieldName === "approvalState" || typeName === "MergeRequestApprovalState" && fieldName === "suggestedApprovers" ? ["hasSuggestedApprovers"] : []
+    );
   });
 }
 var isCurrent = (features) => features.hasReviewStates && features.hasCommentFilter;
@@ -33322,6 +33363,7 @@ function bareHost(text2) {
   return HOST.test(host) ? host : "";
 }
 var siteOf = (host) => `https://${host}`;
+var absoluteUrl = (host, url2) => isFilled(url2) ? url2.startsWith("/") ? `${siteOf(host)}${url2}` : url2 : null;
 var projectOf = (host, path) => `${host}/${path}`;
 var cardKey = (host, path, iid) => `${projectOf(host, path)}!${iid}`;
 function redact(text2, secrets) {
@@ -33567,6 +33609,20 @@ function environmentToken(variables, host, firstHost) {
   }
   return [variables.GITLAB_TOKEN, variables.GITLAB_ACCESS_TOKEN, variables.OAUTH_TOKEN].map(present2).find((value) => value !== null) ?? null;
 }
+
+// hooks/ask-add-reviewer.ts
+var ADD_REVIEWER = (
+  /* GraphQL */
+  `
+  mutation AddReviewer($path: ID!, $iid: String!, $username: String!) {
+    mergeRequestSetReviewers(input: { projectPath: $path, iid: $iid, reviewerUsernames: [$username], operationMode: APPEND }) {
+      errors
+      mergeRequest { reviewers { nodes { username } } }
+    }
+  }
+`
+);
+var ADD_REVIEWER_ASK = { documents: { AddReviewer: ADD_REVIEWER }, writes: ["AddReviewer"] };
 
 // hooks/job-tail.ts
 var ESC = String.fromCharCode(27);
@@ -33862,6 +33918,27 @@ var REPLY = (
 );
 var REPLY_ASK = { documents: { Reply: REPLY }, writes: ["Reply"] };
 
+// hooks/ask-suggested.ts
+var SUGGESTED = (
+  /* GraphQL */
+  `
+  query Suggested($path: ID!, $iid: String!) {
+    project(fullPath: $path) {
+      mergeRequest(iid: $iid) {
+        approvalState {
+          rules { type name eligibleApprovers { username } }
+          suggestedApprovers(first: 50) { pageInfo { hasNextPage } nodes { username name avatarUrl bot } }
+        }
+      }
+      mergeRequests(state: merged, sort: MERGED_AT_DESC, first: 30) {
+        nodes { approvedBy(first: 10) { pageInfo { hasNextPage } nodes { username name avatarUrl bot } } }
+      }
+    }
+  }
+`
+);
+var SUGGESTED_ASK = { documents: { Suggested: SUGGESTED }, complexity: { Suggested: 46 } };
+
 // hooks/ask-threads.ts
 var THREADS = (
   /* GraphQL */
@@ -33904,7 +33981,7 @@ var USUAL = (
 var USUAL_ASK = { documents: { Usual: USUAL }, complexity: { Usual: 8 } };
 
 // hooks/gitlab-operations.ts
-var WRITES = [...MERGE_ASK.writes, ...REPLY_ASK.writes];
+var WRITES = [...MERGE_ASK.writes, ...REPLY_ASK.writes, ...ADD_REVIEWER_ASK.writes];
 var DOCUMENTS = {
   ...AUTHORED_ASK.documents,
   ...PINNED_ASK.documents,
@@ -33920,7 +33997,9 @@ var DOCUMENTS = {
   ...INBOX_FOLLOW_ASK.documents,
   ...LANDED_ASK.documents,
   ...MOVE_STATE_ASK.documents,
-  ...MERGE_ASK.documents
+  ...MERGE_ASK.documents,
+  ...SUGGESTED_ASK.documents,
+  ...ADD_REVIEWER_ASK.documents
 };
 var COMPLEXITY = {
   ...AUTHORED_ASK.complexity,
@@ -33935,7 +34014,8 @@ var COMPLEXITY = {
   ...INBOX_BRIEF_ASK.complexity,
   ...INBOX_FOLLOW_ASK.complexity,
   ...LANDED_ASK.complexity,
-  ...MOVE_STATE_ASK.complexity
+  ...MOVE_STATE_ASK.complexity,
+  ...SUGGESTED_ASK.complexity
 };
 function isWrite(request) {
   const writes = WRITES;
@@ -33975,7 +34055,6 @@ function mergeReads({ scope, base, fetched, singles, pinned, verdicts, withoutJo
 }
 
 // hooks/mr-card.ts
-var absolute = (host, url2) => isFilled(url2) ? url2.startsWith("/") ? `${siteOf(host)}${url2}` : url2 : null;
 var reviewOf = (reviewer) => reviewStateOf("mergeRequestInteraction" in reviewer ? reviewer.mergeRequestInteraction?.reviewState : void 0);
 function cleanBody(body, host, path) {
   const site = siteOf(host);
@@ -34021,7 +34100,7 @@ function toPeople(raw2, host, path, mrUrl, threads) {
     if (user === null || user.username === author) {
       return void 0;
     }
-    const avatarUrl = absolute(host, user.avatarUrl);
+    const avatarUrl = absoluteUrl(host, user.avatarUrl);
     const known2 = byName.get(user.username) ?? {
       name: user.name,
       isBot: user.bot,
@@ -34163,15 +34242,201 @@ var pinKey = (pin) => cardKey(pin.host, pin.path, pin.iid);
 
 // hooks/drawing.ts
 var LINK = { mr: "\u{1F500}", jira: "\u{1F3AB}", repo: "\u{1F4C1}", pipeline: "\u{1F6A6}", comment: "\u{1F4AC}", commit: "\u{1F4CD}" };
+var CONTROL = {
+  refresh: { mark: "\u21BB", hint: "read GitLab again" },
+  wakeOn: { mark: "\u{1F514}", hint: "raised MRs wake Claude" },
+  wakeOff: { mark: "\u{1F515}", hint: "raised MRs don't wake Claude" },
+  pin: { mark: "\u2606", hint: "pin to this session" },
+  unpin: { mark: "\u2605", hint: "unpin from this session" },
+  clear: { mark: "\u2715", hint: "end the search" },
+  close: { mark: "\u2715", hint: "close what is open under the card" },
+  seen: { mark: "\u2713", hint: "mark seen" }
+};
+var GROUP_STAMP = ',"group":{"plugin":"gitlab-pane"}'.length;
+var CLIENT_STAMP = ',"client":{"plugin":"gitlab-pane"}'.length + "hooks/".length - "./".length;
 var titleKey = (mr) => `open-${mr.iid}-${shortHash(mr.project)}`;
+
+// hooks/avatar.ts
+function discMarks(username, size = 16, initials2 = initials("", username)) {
+  const middle = size / 2;
+  const letters = cut(initials2.replace(/[^\p{L}\p{N}]/gu, ""), 3, 3);
+  return svg`<circle cx='${middle}' cy='${middle}' r='${middle}' fill='${discColour(username)}'/><text x='${middle}' y='${middle * 1.33}' font-family='system-ui' font-size='${middle * 0.9}' font-weight='700' text-anchor='middle' fill='#fff'>${letters}</text>`;
+}
+var BOT_MARKS = svg`<circle cx='8' cy='8' r='8' fill='#6e7781'/><path d='M8 5.2V3.6' stroke='#fff' stroke-width='1.2'/><circle cx='8' cy='3.3' r='.9' fill='#fff'/><rect x='3.8' y='5.2' width='8.4' height='6.6' rx='1.8' fill='#fff'/><circle cx='6.4' cy='8.3' r='1' fill='#6e7781'/><circle cx='9.6' cy='8.3' r='1' fill='#6e7781'/>`;
+
+// hooks/face-model.ts
+var REVIEW_STATE = {
+  approved: "approved",
+  requested_changes: "requested changes",
+  reviewing: "reviewing",
+  commented: "commented",
+  unreviewed: "not reviewed yet"
+};
+var REVIEW_MARK = {
+  approved: { glyph: "\u2713", tone: "success", drawing: { kind: "stroke", path: "M12.6 14.6l1.3 1.3 2.6-2.7" } },
+  requested_changes: { glyph: "\u2715", tone: "error", drawing: { kind: "stroke", path: "M13 13l3 3m0-3l-3 3" } },
+  reviewing: { glyph: "?", tone: "subtle", drawing: { kind: "question" } },
+  commented: { glyph: "?", tone: "subtle", drawing: { kind: "question" } },
+  unreviewed: { glyph: "\u25CC", tone: "subtle", drawing: { kind: "empty" } }
+};
+var THREAD_MARK = { glyph: "\u{1F4AC}", tone: "warning", drawing: { kind: "bubble" } };
+var SUGGESTED_MARK = { glyph: "+", tone: "subtle", drawing: { kind: "stroke", path: "M14.5 12.4v4.2m-2.1-2.1h4.2" } };
+var markOf = (person) => person.state !== "requested_changes" && person.openThreads > 0 ? THREAD_MARK : REVIEW_MARK[person.state];
+function badgeOf({ tone, drawing }) {
+  switch (drawing.kind) {
+    case "bubble":
+      return svg`<path d='M11.3 10.6h6.4a1.4 1.4 0 0 1 1.4 1.4v3.4a1.4 1.4 0 0 1-1.4 1.4h-3.2l-2.2 2v-2h-1a1.4 1.4 0 0 1-1.4-1.4v-3.4a1.4 1.4 0 0 1 1.4-1.4z' ${themePaint([
+        ["fill", TONE_COLOURS[tone]],
+        ["stroke", PAGE]
+      ])} stroke-width='1.2' stroke-linejoin='round'/>`;
+    case "stroke":
+      return svg`<circle cx='14.5' cy='14.5' r='4.5' ${themePaint([
+        ["fill", TONE_COLOURS[tone]],
+        ["stroke", PAGE]
+      ])} stroke-width='1.2'/><path d='${drawing.path}' fill='none' ${themePaint([["stroke", PAGE]])} stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/>`;
+    case "question":
+      return svg`<circle cx='14.5' cy='14.5' r='4.5' ${themePaint([
+        ["fill", TONE_COLOURS[tone]],
+        ["stroke", PAGE]
+      ])} stroke-width='1.2'/><text x='14.5' y='16.8' font-family='system-ui' font-size='6.5' font-weight='800' text-anchor='middle' ${themePaint([["fill", PAGE]])}>?</text>`;
+    case "empty":
+    default:
+      return svg`<circle cx='14.5' cy='14.5' r='3.6' ${themePaint([
+        ["fill", PAGE],
+        ["stroke", TONE_COLOURS[tone]]
+      ])} stroke-width='1.3' stroke-dasharray='1.6 1.2'/>`;
+  }
+}
+function drawn(person, picture, around) {
+  return {
+    plain: around(person.isBot ? BOT_MARKS : discMarks(person.username, 16, person.initials)),
+    picture: picture !== void 0 && picture !== "" ? around(svg`<clipPath id='c'><circle cx='8' cy='8' r='8'/></clipPath><image href='${picture}' width='16' height='16' clip-path='url(#c)'/>`) : null
+  };
+}
+var framed = (inner) => svg`<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='-3 -3 22 22'>${inner}</svg>`;
+function faceFacts(person, picture) {
+  const mark = markOf(person);
+  const badge = badgeOf(mark);
+  const hint = `${REVIEW_STATE[person.state]}${mark === THREAD_MARK ? `, ${plural(person.openThreads, "open thread")}` : ""}`;
+  return {
+    tone: mark.tone,
+    glyph: mark.glyph,
+    hint,
+    alt: `${person.name}, ${hint}`,
+    ...drawn(person, picture, (inner) => framed(followingTheme(raw([inner, badge]))))
+  };
+}
+var VEIL = { light: `${PAGE.light}8c`, dark: `${TONE_COLOURS.subtle.dark}73` };
+var SUGGESTED_SAYS = "suggested reviewer: press to add";
+function suggestedFace(person, picture, why2) {
+  const veil = svg`<circle cx='8' cy='8' r='8' ${themePaint([["fill", VEIL]])}/>`;
+  const badge = badgeOf(SUGGESTED_MARK);
+  return {
+    tone: SUGGESTED_MARK.tone,
+    glyph: SUGGESTED_MARK.glyph,
+    hint: [SUGGESTED_SAYS, ...why2],
+    alt: `${person.name}, suggested reviewer`,
+    ...drawn(person, picture, (inner) => framed(followingTheme(raw([inner, veil, badge]))))
+  };
+}
+function suggestionWhy(suggestion, outOf) {
+  return [...suggestion.team !== null ? [suggestion.team] : [], ...suggestion.approved > 0 ? [`approved ${suggestion.approved} of the last ${outOf} here`] : []];
+}
+var NO_SUGGESTIONS = { outOf: 0, people: [] };
+var SUGGESTED_MOST = 2;
+var isAwaited = (reviewer) => !reviewer.isBot && reviewer.state !== "approved" && reviewer.state !== "requested_changes";
+function suggestionRoom(card) {
+  if (!card.isOpen || card.isDraft) {
+    return 0;
+  }
+  const awaited = card.reviewers.filter((reviewer) => reviewer.username !== card.author && isAwaited(reviewer));
+  return Math.max(0, Math.min(SUGGESTED_MOST, card.approvalsLeft - awaited.length));
+}
+function suggestedOf(card, suggestions) {
+  const on = /* @__PURE__ */ new Set([card.author, ...card.people.map((person) => person.username), ...card.reviewers.map((reviewer) => reviewer.username)]);
+  const taken = new Set(card.people.map((person) => person.initials));
+  return suggestions.people.filter((each) => !each.isBot && !on.has(each.username)).slice(0, suggestionRoom(card)).map((each) => {
+    const plain = initials(each.name, each.username);
+    return {
+      username: each.username,
+      name: each.name,
+      isBot: false,
+      initials: taken.has(plain) ? initials(each.name, each.username, true) : plain,
+      avatarUrl: each.avatarUrl,
+      state: "unreviewed",
+      openThreads: 0,
+      notes: [],
+      noteCount: 0,
+      why: suggestionWhy(each, suggestions.outOf)
+    };
+  });
+}
+var REVIEWER_IDS = "reviewer:";
+var reviewerId = (key, username) => `${REVIEWER_IDS}${key}:${username}`;
+function suggestedPress(call, held, now) {
+  if (held?.state === "sent") {
+    return { label: `adding ${call}\u2026`, does: null, isArmed: false, failed: null };
+  }
+  if (held?.state === "handed" && now - held.at < SENT_HOLDS_MS) {
+    return { label: `${call} added`, does: null, isArmed: false, failed: null };
+  }
+  const isArmed = held?.state === "armed" && now - held.at <= ARMED_MS;
+  return {
+    label: isArmed ? `add ${call} as a reviewer? press again` : `add ${call}?`,
+    does: isArmed ? "make" : "arm",
+    isArmed,
+    failed: held?.state === "failed" ? held.say : null
+  };
+}
+function faceRows(facts, row) {
+  const people = [...facts.people, ...facts.suggested];
+  const names = people.map((person) => row.hasSvg ? person.call : person.initials);
+  const callOf = (person) => {
+    const name = row.hasSvg ? person.call : person.initials;
+    return names.filter((each) => each === name).length > 1 ? person.initials : name;
+  };
+  const terminalName = (person) => {
+    const visible = drawnLine(withoutInvisibleMarks(person.call));
+    if (/[^\p{Default_Ignorable_Code_Point}\s]/u.test(visible)) {
+      return visible;
+    }
+    const username = drawnLine(withoutInvisibleMarks(person.username));
+    return username === "" ? person.initials : `@${username}`;
+  };
+  const drawnAs = (person, label) => ({
+    username: person.username,
+    label,
+    tone: person.face.tone,
+    glyph: person.face.glyph,
+    hint: person.face.hint,
+    alt: person.face.alt,
+    plain: person.face.plain,
+    picture: person.face.picture
+  });
+  return {
+    people: facts.people.map((person) => drawnAs(person, `${callOf(person)}${person.openThreads > 0 ? ` ${person.openThreads}` : ""}`)),
+    suggested: facts.suggested.map((person) => {
+      let name = callOf(person);
+      if (!row.hasSvg) {
+        const visible = terminalName(person);
+        const shared = people.some((other) => other.username !== person.username && terminalName(other) === visible);
+        name = shared ? `${visible} (@${person.username})` : visible;
+      }
+      const press = suggestedPress(name, row.writes[reviewerId(row.key, person.username)], row.now);
+      return { ...drawnAs(person, press.label), key: `suggest-${shortHash(person.username)}-${row.suffix}`, press };
+    })
+  };
+}
 
 // hooks/first-run.ts
 var NAMES = {
   gitlab: "GitLab",
   jira: "Jira",
+  "jira-ticket": "Jira ticket",
   "jira-moves": "Jira moves",
   usual: "Pipeline times",
   avatars: "Pictures",
+  suggested: "Suggested reviewers",
   inbox: "Inbox",
   merged: "Merged builds",
   pane: "Pane",
@@ -34211,14 +34476,20 @@ var recentOf = (entries, now) => entries.filter((each) => now - each.mergedAt <=
 // hooks/landed-model.ts
 var LINK_TITLE_ROOM = 36;
 var mrLinkText = (iid, title) => `${LINK.mr} !${iid} ${shorten(shortTitle(title), LINK_TITLE_ROOM)}`;
-var MERGED_ROW_SIZE = 700;
+var MERGED_ROW_SIZE = 2200;
 var UNKNOWN_BUILD = "build unknown";
 function buildOf(each) {
   if (each.sha === null) {
     return { kind: "unknown", words: UNKNOWN_BUILD };
   }
   const { glyph, tone } = statusMark(each.build?.status);
-  return { kind: "mark", glyph, tone, link: each.build !== null ? { href: each.build.url, text: `${LINK.pipeline} ${each.targetBranch}` } : null };
+  return {
+    kind: "mark",
+    glyph,
+    tone,
+    word: markWord(each.build?.status),
+    link: each.build !== null ? { href: each.build.url, text: `${LINK.pipeline} ${each.targetBranch}` } : null
+  };
 }
 function mergedModel(landed, shown) {
   const listed2 = recentOf(
@@ -34348,6 +34619,10 @@ function matchesOf(query, held) {
 
 // hooks/jira.ts
 var ticketUrl = (browse, key) => browse === "" ? null : `${browse}${key}`;
+var ticketChip = (browse, key) => {
+  const href = ticketUrl(browse, key);
+  return { key, text: key, href, link: href !== null ? linkMarkdown(`${LINK.jira} ${key}`, href) : null };
+};
 
 // hooks/pane-status.ts
 var updatedLine = (age) => age === "now" ? "updated just now" : `updated ${age} ago`;
@@ -34384,70 +34659,6 @@ function repoFilterOf(rows, repos, pick2) {
   } : null;
 }
 
-// hooks/avatar.ts
-function discMarks(username, size = 16, initials2 = initials("", username)) {
-  const middle = size / 2;
-  const letters = cut(initials2.replace(/[^\p{L}\p{N}]/gu, ""), 3, 3);
-  return svg`<circle cx='${middle}' cy='${middle}' r='${middle}' fill='${discColour(username)}'/><text x='${middle}' y='${middle * 1.33}' font-family='system-ui' font-size='${middle * 0.9}' font-weight='700' text-anchor='middle' fill='#fff'>${letters}</text>`;
-}
-var BOT_MARKS = svg`<circle cx='8' cy='8' r='8' fill='#6e7781'/><path d='M8 5.2V3.6' stroke='#fff' stroke-width='1.2'/><circle cx='8' cy='3.3' r='.9' fill='#fff'/><rect x='3.8' y='5.2' width='8.4' height='6.6' rx='1.8' fill='#fff'/><circle cx='6.4' cy='8.3' r='1' fill='#6e7781'/><circle cx='9.6' cy='8.3' r='1' fill='#6e7781'/>`;
-
-// hooks/face-model.ts
-var REVIEW_STATE = {
-  approved: "approved",
-  requested_changes: "requested changes",
-  reviewing: "reviewing",
-  commented: "commented",
-  unreviewed: "not reviewed yet"
-};
-var REVIEW_MARK = {
-  approved: { glyph: "\u2713", tone: "success", drawing: { kind: "stroke", path: "M12.6 14.6l1.3 1.3 2.6-2.7" } },
-  requested_changes: { glyph: "\u2715", tone: "error", drawing: { kind: "stroke", path: "M13 13l3 3m0-3l-3 3" } },
-  reviewing: { glyph: "?", tone: "subtle", drawing: { kind: "question" } },
-  commented: { glyph: "?", tone: "subtle", drawing: { kind: "question" } },
-  unreviewed: { glyph: "\u25CC", tone: "subtle", drawing: { kind: "empty" } }
-};
-var THREAD_MARK = { glyph: "\u{1F4AC}", tone: "warning", drawing: { kind: "bubble" } };
-var markOf = (person) => person.state !== "requested_changes" && person.openThreads > 0 ? THREAD_MARK : REVIEW_MARK[person.state];
-function badgeOf({ tone, drawing }) {
-  switch (drawing.kind) {
-    case "bubble":
-      return svg`<path d='M11.3 10.6h6.4a1.4 1.4 0 0 1 1.4 1.4v3.4a1.4 1.4 0 0 1-1.4 1.4h-3.2l-2.2 2v-2h-1a1.4 1.4 0 0 1-1.4-1.4v-3.4a1.4 1.4 0 0 1 1.4-1.4z' ${themePaint([
-        ["fill", TONE_COLOURS[tone]],
-        ["stroke", PAGE]
-      ])} stroke-width='1.2' stroke-linejoin='round'/>`;
-    case "stroke":
-      return svg`<circle cx='14.5' cy='14.5' r='4.5' ${themePaint([
-        ["fill", TONE_COLOURS[tone]],
-        ["stroke", PAGE]
-      ])} stroke-width='1.2'/><path d='${drawing.path}' fill='none' ${themePaint([["stroke", PAGE]])} stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/>`;
-    case "question":
-      return svg`<circle cx='14.5' cy='14.5' r='4.5' ${themePaint([
-        ["fill", TONE_COLOURS[tone]],
-        ["stroke", PAGE]
-      ])} stroke-width='1.2'/><text x='14.5' y='16.8' font-family='system-ui' font-size='6.5' font-weight='800' text-anchor='middle' ${themePaint([["fill", PAGE]])}>?</text>`;
-    case "empty":
-    default:
-      return svg`<circle cx='14.5' cy='14.5' r='3.6' ${themePaint([
-        ["fill", PAGE],
-        ["stroke", TONE_COLOURS[tone]]
-      ])} stroke-width='1.3' stroke-dasharray='1.6 1.2'/>`;
-  }
-}
-function faceFacts(person, picture) {
-  const mark = markOf(person);
-  const badge = badgeOf(mark);
-  const around = (inner) => svg`<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='-3 -3 22 22'>${followingTheme(raw([inner, badge]))}</svg>`;
-  const disc = person.isBot ? BOT_MARKS : discMarks(person.username, 16, person.initials);
-  return {
-    tone: mark.tone,
-    glyph: mark.glyph,
-    alt: `${person.name}, ${REVIEW_STATE[person.state]}${mark === THREAD_MARK ? `, ${plural(person.openThreads, "open thread")}` : ""}`,
-    plain: around(disc),
-    picture: picture !== void 0 && picture !== "" ? around(svg`<clipPath id='c'><circle cx='8' cy='8' r='8'/></clipPath><image href='${picture}' width='16' height='16' clip-path='url(#c)'/>`) : null
-  };
-}
-
 // hooks/row-facts.ts
 var BOT_NAME_ROOM = 14;
 var SAID_ROOM = 120;
@@ -34463,13 +34674,13 @@ var calledBy = (person) => {
   const first = firstName(person.name, person.username);
   return first !== "" ? first : person.initials;
 };
-var personFacts = (person, picture) => ({
+var personFacts = (person, face) => ({
   username: person.username,
   isBot: person.isBot,
   initials: person.initials,
   openThreads: person.openThreads,
   call: calledBy(person),
-  face: faceFacts(person, picture)
+  face
 });
 var WORDLESS = "code or a picture, no words";
 function saidOf(people) {
@@ -34481,10 +34692,12 @@ function saidOf(people) {
   const words = excerpt(latest.note.body, SAID_ROOM);
   return { username: latest.person.username, who: calledBy(latest.person), words: words !== "" ? words : WORDLESS };
 }
-function cardFacts(card, avatars) {
+function cardFacts(card, avatars, suggestions = NO_SUGGESTIONS) {
   const list = rowBadges(card);
   const verdict = verdictOf(card);
-  const people = card.people.map((person) => personFacts(person, person.avatarUrl !== null ? avatars[person.avatarUrl] : void 0));
+  const pictureOf = (person) => person.avatarUrl !== null ? avatars[person.avatarUrl] : void 0;
+  const people = card.people.map((person) => personFacts(person, faceFacts(person, pictureOf(person))));
+  const suggested = suggestedOf(card, suggestions).map((person) => personFacts(person, suggestedFace(person, pictureOf(person), person.why)));
   return {
     key: card.key,
     rank: rank(card),
@@ -34495,28 +34708,13 @@ function cardFacts(card, avatars) {
     trailing: verdict !== null ? trailingOf(verdict, list) : [],
     said: saidOf(card.people),
     people,
-    hasPictures: people.some((person) => person.face.picture !== null),
+    suggested,
+    hasPictures: [...people, ...suggested].some((person) => person.face.picture !== null),
     head: headOf(card)
   };
 }
 
 // hooks/strip-model.ts
-var STATUS_WORD = {
-  success: "passed",
-  failed: "failed",
-  running: "running",
-  pending: "queued",
-  created: "not started",
-  manual: "waiting on a manual job",
-  scheduled: "scheduled",
-  skipped: "skipped",
-  canceled: "canceled",
-  canceling: "canceling",
-  preparing: "preparing",
-  waiting_for_resource: "waiting for a resource",
-  waiting_for_callback: "waiting for a callback",
-  unknown: "in a state this pane does not know"
-};
 function stageLine(stage, now) {
   const ran = ranFor([stage], now);
   const timing = ran === 0 ? "" : stage.status === "running" ? ` \xB7 running ${duration3(ran)}` : ` \xB7 ran ${duration3(ran)}`;
@@ -34526,7 +34724,7 @@ var passed = (stage) => stage?.status === "success";
 function stripModel(stages, now) {
   const marks = stages.map((stage, i) => {
     if (!passed(stage)) {
-      return svg`<use href='#s' x='${i * 12}' ${tonePaint("fill", stageTone(stage.status))}><title>${stageLine(stage, now)}</title></use>`;
+      return svg`<use href='#s' x='${i * 12}' ${tonePaint("fill", stageTone(stage.status))}/>`;
     }
     if (passed(stages[i - 1])) {
       return svg``;
@@ -34536,12 +34734,19 @@ function stripModel(stages, now) {
   });
   const count = stages.filter(passed).length;
   const width = stages.length * 12;
+  const hint = [...count > 0 ? [`${plural(count, "stage")} passed`] : [], ...stages.filter((stage) => !passed(stage)).map((stage) => stageLine(stage, now))];
+  const drawing = followingTheme(
+    raw([
+      svg`<defs><rect id='s' width='10' height='10' rx='2'/>${raw(count > 0 ? svg`<pattern id='p' width='12' height='10' patternUnits='userSpaceOnUse'><use href='#s' ${tonePaint("fill", "success")}/></pattern>` : svg``)}</defs>`,
+      ...marks
+    ])
+  );
   return {
     tones: stages.map((stage) => stageTone(stage.status)),
     width,
     alt: `${stages.length} stages`,
-    // Passed runs fill with the pattern, so it is there only when a stage passed.
-    source: svg`<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='10'>${raw(count > 0 ? svg`<title>${plural(count, "stage")} passed</title>` : svg``)}${followingTheme(raw([svg`<defs><rect id='s' width='10' height='10' rx='2'/>${raw(count > 0 ? svg`<pattern id='p' width='12' height='10' patternUnits='userSpaceOnUse'><use href='#s' ${tonePaint("fill", "success")}/></pattern>` : svg``)}</defs>`, ...marks]))}</svg>`
+    hint,
+    source: svg`<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='10'>${drawing}</svg>`
   };
 }
 
@@ -34549,28 +34754,21 @@ function stripModel(stages, now) {
 var MINE_SHOWN = 10;
 var PARKED_AFTER_MS = 7 * 864e5;
 var ROW_FLOOR = 300;
-var WAITING = ["approvals", "ready"];
-function isQuiet(card, facts) {
-  return card.pipeline?.status === "success" && facts.said === null && badges(card).every((badge) => WAITING.includes(badge.kind)) && (facts.verdict === null || facts.verdict.tone === "subtle");
-}
 function pinOf(card, pinned, suffix) {
   const mr = { url: card.url, host: card.host, path: card.path, iid: card.iid };
   if (pinned === void 0) {
-    return { key: `pin-${suffix}`, press: "pin", mark: "\u2606", mr };
+    return { key: `pin-${suffix}`, press: "pin", ...CONTROL.pin, mr };
   }
-  return pinned.origin === "watched" ? { key: `pin-${suffix}`, press: "unpin", mark: "\u2605", mr } : null;
+  return pinned.origin === "watched" ? { key: `pin-${suffix}`, press: "unpin", ...CONTROL.unpin, mr } : null;
 }
 function headOf2(card, facts, input, home, hasSvg, now) {
   const suffix = `${card.iid}-${shortHash(card.project)}`;
   const pipeline = card.pipeline;
-  const ticketLink = facts.ticket !== null ? ticketUrl(input.browse, facts.ticket) : null;
   const [blocker] = facts.row;
   const move = nextMove(card, input.pressed[card.key], input.here === card.project);
   const isVerdict = move !== null && move.check === facts.verdict?.check;
   const trailing = move !== null && !isVerdict ? facts.trailing.filter((badge) => badge.check !== move.check) : facts.trailing;
   const [firstTrailing] = trailing;
-  const names = facts.people.map((person) => hasSvg ? person.call : person.initials);
-  const callOf = (person, i) => hasSvg && names.filter((name) => name === names[i]).length > 1 ? person.initials : names[i] ?? person.initials;
   const time3 = pipeline !== void 0 ? pipelineTime(card, now, input.usual[card.project]) : "";
   return {
     key: card.key,
@@ -34580,7 +34778,7 @@ function headOf2(card, facts, input, home, hasSvg, now) {
     title: facts.title,
     ago: ago(card.updatedAt, now),
     mr: { href: card.url, text: `${LINK.mr} !${card.iid}` },
-    ticket: facts.ticket !== null ? { text: ticketLink !== null ? `${LINK.jira} ${facts.ticket}` : facts.ticket, href: ticketLink } : null,
+    ticket: facts.ticket !== null ? ticketChip(input.browse, facts.ticket) : null,
     repo: input.repoFilter === "" && card.project !== home ? { href: card.repo.url, text: `${LINK.repo} ${card.repo.name}` } : null,
     strip: pipeline !== void 0 && pipeline.stages.length > 0 ? stripModel(pipeline.stages, now) : null,
     pipeline: pipeline !== void 0 ? { href: pipeline.url, text: `${LINK.pipeline} ${time3}` } : null,
@@ -34593,17 +34791,9 @@ function headOf2(card, facts, input, home, hasSvg, now) {
       move: move !== null ? { key: `move-${suffix}`, label: move.label, press: move.press, isArmed: move.isArmed, failed: move.failed, isVerdict } : null
     } : null,
     blocker: blocker !== void 0 ? { text: `${blocker.glyph} ${blocker.words}${facts.row.length > 1 ? ` +${facts.row.length - 1}` : ""}`, tone: blocker.tone } : null,
-    people: facts.people.map((person, i) => ({
-      username: person.username,
-      label: `${callOf(person, i)}${person.openThreads > 0 ? ` ${person.openThreads}` : ""}`,
-      tone: person.face.tone,
-      glyph: person.face.glyph,
-      alt: person.face.alt,
-      plain: person.face.plain,
-      picture: person.face.picture
-    })),
+    ...faceRows(facts, { hasSvg, writes: input.writes, key: card.key, suffix, now }),
     said: facts.said !== null ? { label: `${LINK.comment} ${facts.said.who}: ${facts.said.words}`, username: facts.said.username } : null,
-    isQuiet: isQuiet(card, facts),
+    edge: facts.verdict?.tone ?? blocker?.tone ?? "subtle",
     pin: pinOf(
       card,
       input.pinned.find((one) => pinKey(one) === card.key),
@@ -34645,7 +34835,7 @@ function buildPane(given, now, surface, budget) {
   const wanted = input.view !== "mine" ? [] : matches !== null ? matches.cards : [...session, ...mineShown, ...showParked ? parked : [], ...showDrafts ? drafts : []];
   const rowInput = matches !== null ? { ...input, repoFilter: "" } : input;
   const built = wanted.map((card) => {
-    const facts = cardFacts(card, input.avatars);
+    const facts = cardFacts(card, input.avatars, input.suggested[card.key]);
     return { card, facts, row: headOf2(card, facts, rowInput, home, surface.hasSvg, now) };
   });
   const merged2 = input.view === "mine" && matches === null ? mergedModel(input.landed, { cardKeys: new Set(rows.map((row) => row.key)), repoFilter: input.repoFilter, isOpen: input.expanded.includes("merged"), now }) : null;
@@ -34667,7 +34857,7 @@ function buildPane(given, now, surface, budget) {
     }
   }
   for (const [key, row] of finished) {
-    if (row.hasPictures && !row.isQuiet) {
+    if (row.hasPictures) {
       finished.set(key, { ...row, fit: { ...row.fit, hasFaces: fits(budget.sizeOf(row, "faces"), budget.sizeOf(row, "line2")) } });
     }
   }
@@ -34703,7 +34893,7 @@ function buildPane(given, now, surface, budget) {
     status: statusOf(input.poll, now),
     isRefreshing: input.isReading || input.isSyncing,
     footer: footerOf(input.poll, now),
-    wake: input.isWaking ? "\u{1F514}" : "\u{1F515}"
+    wake: input.isWaking ? CONTROL.wakeOn : CONTROL.wakeOff
   };
 }
 
@@ -34747,6 +34937,11 @@ var slimChecks = (checks) => {
   const passed2 = checks.find((check2) => check2.status === "success");
   return [...checks.filter((check2) => ["failed", "warning", "checking", "unknown"].includes(check2.status)), ...passed2 !== void 0 ? [passed2] : []];
 };
+function sharedReviewers(card) {
+  const asked = card.reviewers.filter((reviewer) => !reviewer.isBot && reviewer.username !== card.author);
+  const awaited = asked.filter(isAwaited);
+  return awaited.length > 0 ? awaited : asked.slice(0, 1);
+}
 function slimCard(card) {
   const { pipeline } = card;
   const listed2 = pipeline !== void 0 ? listedJobs(pipeline.stages) : [];
@@ -34765,7 +34960,7 @@ function slimCard(card) {
       held: card.threadsLeft.held + left.filter((note) => held.has(note.author)).length
     },
     mergeStatus: slimChecks(card.mergeStatus),
-    reviewers: card.reviewers.filter((reviewer) => !reviewer.isBot && reviewer.username !== card.author).slice(0, 1),
+    reviewers: sharedReviewers(card),
     ...pipeline !== void 0 ? {
       pipeline: {
         ...pipeline,
@@ -34856,7 +35051,7 @@ function connect(host, through = { ...tokenFor(host), send: fetch }) {
   };
 }
 async function openMrs(gitlab) {
-  let features = { hasMergeVerdict: true, hasReviewStates: true, hasTodoEntity: true, hasDiffLines: true, hasCommentFilter: true };
+  let features = { hasMergeVerdict: true, hasReviewStates: true, hasTodoEntity: true, hasDiffLines: true, hasCommentFilter: true, hasSuggestedApprovers: true };
   let authored = await gitlab.graphql(authoredQuery(features, { kind: "open" }));
   const lacking = missingFeatures(authored);
   if (lacking.length > 0) {
@@ -34905,6 +35100,9 @@ function panelOf(cards, held, now = Date.now()) {
       isWaking: false,
       failures: {},
       pressed: Object.fromEntries(held),
+      // The panel asks GitLab whom to suggest for no MR, so it draws no suggested faces and has no adds to follow.
+      suggested: {},
+      writes: {},
       // No thread works in a repo, so the core offers no conflicts move; the panel hands them on as a message instead.
       here: null
     },
@@ -35014,7 +35212,7 @@ function createServer({ html, connectTo = connect, now = Date.now }) {
 }
 if (process.argv[1] !== void 0 && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   if (!existsSync(BUILT_PANEL)) {
-    throw new Error("no panel beside the server: run `node chatgpt/build.ts` and start chatgpt/dist/server.mjs");
+    throw new Error("no panel beside the server: run `node --import ./tools/resolve_ts.ts chatgpt/build.ts` and start chatgpt/dist/server.mjs");
   }
   await createServer({ html: readFileSync(BUILT_PANEL, "utf8") }).connect(new StdioServerTransport());
 }

@@ -1,9 +1,9 @@
 // Small hand-written decoders for what the outside tools print: each takes `unknown` and gives a typed value or throws
 // with a message the pane can show. No library, since a mod's npm packages cannot be relied on at runtime.
-import { Failure } from './failure.ts'
-import type { RawResponse } from './gitlab-request.ts'
+import { Failure } from './failure'
+import type { RawResponse } from './gitlab-request'
 
-import type { Usual } from '../types'
+import type { Suggested, Suggestion, Usual } from '../types'
 
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -57,6 +57,28 @@ export const usualRecord = (value: unknown): Record<string, Usual> =>
         )
       )
     : {}
+
+/**
+ * Whom to suggest for each MR, as the store and the state keep it. An entry in another shape, or with anyone in another
+ * shape, is left out whole, so it is asked again: one kept before suggestions were ranked has no `outOf`, even with no one in it.
+ */
+export const suggestedRecord = (value: unknown): Suggested =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).flatMap(([key, entry]) => {
+          if (!isRecord(entry) || typeof entry.on !== 'string' || typeof entry.outOf !== 'number' || !Array.isArray(entry.people)) {
+            return []
+          }
+          const people = records(entry.people).flatMap(suggestionOf)
+          return people.length === entry.people.length ? [[key, { on: entry.on, outOf: entry.outOf, people }]] : []
+        })
+      )
+    : {}
+
+const suggestionOf = (person: Record<string, unknown>): Suggestion[] =>
+  typeof person.username === 'string' && typeof person.name === 'string' && typeof person.isBot === 'boolean' && typeof person.approved === 'number'
+    ? [{ username: person.username, name: person.name, avatarUrl: textOrNull(person.avatarUrl), isBot: person.isBot, team: textOrNull(person.team), approved: person.approved }]
+    : []
 
 /** The objects in a list; anything else in it, or a non-list, gives none. */
 export const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : [])

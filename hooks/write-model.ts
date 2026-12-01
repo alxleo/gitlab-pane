@@ -2,8 +2,8 @@
 // merge, a rebase, a reply). A write is confirmed for what the person saw, sent once and never again on its own, and
 // one whose answer was lost may still have been made, so it is said to be unknown, never failed outright. writes.ts holds
 // the entries; each feature decides its presses, says what it sends and how it is drawn. Pure.
-import { kindOf, messageOf } from './failure.ts'
-import { foreign } from './model-text.ts'
+import { kindOf, messageOf } from './failure'
+import { foreign } from './model-text'
 
 import type { Write } from '../types'
 
@@ -23,6 +23,25 @@ export const LOST = 'no answer came back: it may have reached GitLab, so look be
  */
 export function liveOf<Kind extends string>(write: Write<Kind> | undefined, now: number): Write<Kind> | undefined {
   return write?.state === 'sent' && now - write.at > SENT_HOLDS_MS ? { kind: write.kind, state: 'failed', on: write.on, at: write.at, say: LOST } : write
+}
+
+/** How long a write that asks for a second press stays armed after its first; past it, the press is forgotten. */
+export const ARMED_MS = 10_000
+
+/**
+ * What a press records on a write a second press confirms (a merge, adding a reviewer), against the entry held as it
+ * holds at `at`: `arm` arms it for `on`; `make` sends it on a live arm of the same kind for the same `on`, and arms it
+ * otherwise, so a drawing from before the arm ran out, or before what it was for changed, arms again instead of sending.
+ * An arm older than ARMED_MS has run out whether or not its timer ran: a reload drops the timer, never the entry.
+ * Nothing while one is out.
+ */
+export function confirmedPress<Kind extends string>(kind: Kind, held: Write | undefined, on: string, at: number, does: 'arm' | 'make'): Write<Kind> | null {
+  const live = liveOf(held, at)
+  if (live?.state === 'sent') {
+    return null
+  }
+  const isConfirmed = live?.state === 'armed' && live.kind === kind && live.on === on && at - live.at <= ARMED_MS
+  return { kind, state: does === 'make' && isConfirmed ? 'sent' : 'armed', on, at }
 }
 
 /** GitLab's words for why a write failed, or an error's, on one short line for a row and a toast. */

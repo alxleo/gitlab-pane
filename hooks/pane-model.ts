@@ -2,32 +2,35 @@
 // colours and links, and how much of each fits the drawing's room. The draw files only map this to elements. Pure: the
 // one thing it asks of the draw layer is `sizeOf`, how many characters a piece of a row draws to, which it asks once for
 // each piece it needs and never for a piece it will not use.
-import { badges, byAttention, hasLeft, isMergeable } from './attention.ts'
-import { LINK, titleKey } from './drawing.ts'
-import { ago, pipelineTime, plural } from './format.ts'
-import { shortHash } from './identity.ts'
-import { firstRunLines } from './first-run.ts'
-import { foundList, matchesOf } from './found-model.ts'
-import type { FoundList } from './found-model.ts'
-import { ticketUrl } from './jira.ts'
-import { MERGED_ROW_SIZE, mergedModel } from './landed-model.ts'
-import type { MergedModel } from './landed-model.ts'
-import { pinKey } from './mr-url.ts'
-import { nextMove } from './next-move.ts'
-import type { Move } from './next-move.ts'
-import { footerOf, statusOf } from './pane-status.ts'
-import type { PaneLine } from './pane-status.ts'
-import { keptRepo, repoFilterOf } from './repo-filter.ts'
-import type { RepoFilter } from './repo-filter.ts'
-import { cardFacts } from './row-facts.ts'
-import { queryOf } from './search.ts'
-import type { CardFacts, PersonFacts } from './row-facts.ts'
-import type { Tone } from './status.ts'
-import { stripModel } from './strip-model.ts'
-import type { StripModel } from './strip-model.ts'
-import type { SvgSource } from './svg.ts'
+import { byAttention, hasLeft, isMergeable } from './attention'
+import { CONTROL, LINK, titleKey } from './drawing'
+import type { Control } from './drawing'
+import { faceRows } from './face-model'
+import type { PersonRow, SuggestedRow } from './face-model'
+import { ago, pipelineTime, plural } from './format'
+import { shortHash } from './identity'
+import { firstRunLines } from './first-run'
+import { foundList, matchesOf } from './found-model'
+import type { FoundList } from './found-model'
+import { ticketChip } from './jira'
+import type { TicketChip } from './jira'
+import { MERGED_ROW_SIZE, mergedModel } from './landed-model'
+import type { MergedModel } from './landed-model'
+import { pinKey } from './mr-url'
+import { nextMove } from './next-move'
+import type { Move } from './next-move'
+import { footerOf, statusOf } from './pane-status'
+import type { PaneLine } from './pane-status'
+import { keptRepo, repoFilterOf } from './repo-filter'
+import type { RepoFilter } from './repo-filter'
+import { cardFacts } from './row-facts'
+import { queryOf } from './search'
+import type { CardFacts } from './row-facts'
+import type { Tone } from './status'
+import { stripModel } from './strip-model'
+import type { StripModel } from './strip-model'
 
-import type { InboxMr, Landed, MrCard, Pinned, PollState, Pressed, Problems, Usual } from '../types'
+import type { InboxMr, Landed, MrCard, Pinned, PollState, Pressed, Problems, Suggested, Usual, Write } from '../types'
 
 /** Past this many, the least pressing of Mine fold behind a button, so the pane's size stays bounded. */
 export const MINE_SHOWN = 10
@@ -39,18 +42,6 @@ const PARKED_AFTER_MS = 7 * 86_400_000
 const ROW_FLOOR = 300
 
 type Link = { href: string; text: string }
-
-export type PersonRow = {
-  username: string
-  /** The name beside the face, with the open threads they hold. */
-  label: string
-  tone: Tone
-  /** The mark a surface without Svg draws. */
-  glyph: string
-  alt: string
-  plain: SvgSource
-  picture: SvgSource | null
-}
 
 /**
  * The MR's one move as a row draws it: a press while `press` is set (armed, the press that confirms a merge), else words
@@ -69,7 +60,7 @@ export type RowModel = {
   title: string
   ago: string
   mr: Link
-  ticket: { text: string; href: string | null } | null
+  ticket: TicketChip | null
   repo: Link | null
   strip: StripModel | null
   pipeline: Link | null
@@ -79,15 +70,19 @@ export type RowModel = {
   verdict: { words: string; tone: Tone; bold: boolean; trailing: string | null; move: RowMove | null } | null
   blocker: { text: string; tone: Tone } | null
   people: PersonRow[]
+  suggested: SuggestedRow[]
   /** The latest open thread a person wrote, as the card's one line of words; pressed, it opens the page on them. */
   said: { label: string; username: string } | null
-  /** Nothing to show past the title and verdict, so the row is one line: its title, its verdict and its age. */
-  isQuiet: boolean
+  /**
+   * The colour of the line down the card's left edge: its verdict's, else what holds it without one, else grey. It
+   * repeats the colour of words already on the card, so it is never the only thing that says where the MR stands.
+   */
+  edge: Tone
   /**
    * The press that puts the MR in this session or takes it out. None on an MR this session raised: taking that pin off
    * would stop its wakes. The mark is all that is drawn, a star filled on an MR pinned here; `press` is what it does.
    */
-  pin: { key: string; press: 'pin' | 'unpin'; mark: '☆' | '★'; mr: Pinned } | null
+  pin: ({ key: string; press: 'pin' | 'unpin'; mr: Pinned } & Control<'pin' | 'unpin'>) | null
   /** Whether a face can be drawn with its picture. */
   hasPictures: boolean
   /** What of the row fits the drawing. */
@@ -128,6 +123,10 @@ export type PaneInput = {
   failures: Problems
   /** This session's presses on moves, by card key, each as it holds now (`liveOf`). */
   pressed: Readonly<Record<string, Pressed>>
+  /** Who GitLab suggests as each MR's reviewers, by card key. */
+  suggested: Readonly<Suggested>
+  /** What this session set out to write to GitLab, by ledger id, each as it holds now: a suggested face finds its add there (`reviewerId`). */
+  writes: Readonly<Record<string, Write>>
   /** The project (`host/group/project`) this session works in, where Claude can take an MR's conflicts; null when none. */
   here: string | null
 }
@@ -160,26 +159,8 @@ export type PaneModel = {
   isRefreshing: boolean
   /** What is wrong with the last read, or what it left out; empty when nothing is. */
   footer: PaneLine
-  /** Whether a raised MR wakes Claude: the bell drawn, struck through when off. */
-  wake: '🔔' | '🔕'
-}
-
-/** Markers that wait on others or say the MR can merge: neither is a thing to fix. */
-const WAITING: readonly string[] = ['approvals', 'ready']
-
-/**
- * Whether a row has nothing to show past its title and verdict: its pipeline passed, nothing stands before a merge but
- * approvals (no thread, request for changes or bot holds it, whatever face speaks for it), GitLab's verdict waits on others
- * (grey), and no person's open thread is quoted on it. One GitLab says can merge (the green verdict) is a decision, not
- * waiting, so it keeps its links, faces and head.
- */
-function isQuiet(card: MrCard, facts: CardFacts): boolean {
-  return (
-    card.pipeline?.status === 'success' &&
-    facts.said === null &&
-    badges(card).every(badge => WAITING.includes(badge.kind)) &&
-    (facts.verdict === null || facts.verdict.tone === 'subtle')
-  )
+  /** Whether a raised MR wakes Claude: the bell drawn, struck through when off, and its description. */
+  wake: Control<'wakeOn' | 'wakeOff'>
 }
 
 /** What a row's pin press does: pin an MR not in this session, unpin one only watched there, nothing to one it raised. */
@@ -187,17 +168,16 @@ function pinOf(card: MrCard, pinned: Pinned | undefined, suffix: string): RowMod
   // The pin is made from the card's own host, project and number, so its key is the card's.
   const mr = { url: card.url, host: card.host, path: card.path, iid: card.iid }
   if (pinned === undefined) {
-    return { key: `pin-${suffix}`, press: 'pin', mark: '☆', mr }
+    return { key: `pin-${suffix}`, press: 'pin', ...CONTROL.pin, mr }
   }
   // A pin kept from before origins were recorded counts as raised, as it wakes.
-  return pinned.origin === 'watched' ? { key: `pin-${suffix}`, press: 'unpin', mark: '★', mr } : null
+  return pinned.origin === 'watched' ? { key: `pin-${suffix}`, press: 'unpin', ...CONTROL.unpin, mr } : null
 }
 
 /** A row as data; its faces take their pictures where the room allows. */
 function headOf(card: MrCard, facts: CardFacts, input: PaneInput, home: string | undefined, hasSvg: boolean, now: number): RowModel {
   const suffix = `${card.iid}-${shortHash(card.project)}`
   const pipeline = card.pipeline
-  const ticketLink = facts.ticket !== null ? ticketUrl(input.browse, facts.ticket) : null
   const [blocker] = facts.row
   const move = nextMove(card, input.pressed[card.key], input.here === card.project)
   // A move needs GitLab's checks, so a row with a move has a verdict to say it in or beside.
@@ -205,9 +185,6 @@ function headOf(card: MrCard, facts: CardFacts, input: PaneInput, home: string |
   // A move said beside the verdict speaks for its own check, which then trails no more.
   const trailing = move !== null && !isVerdict ? facts.trailing.filter(badge => badge.check !== move.check) : facts.trailing
   const [firstTrailing] = trailing
-  const names = facts.people.map(person => (hasSvg ? person.call : person.initials))
-  // Beside a face that already shows the initials, a first name reads better; two of the same name keep initials.
-  const callOf = (person: PersonFacts, i: number): string => (hasSvg && names.filter(name => name === names[i]).length > 1 ? person.initials : (names[i] ?? person.initials))
   const time = pipeline !== undefined ? pipelineTime(card, now, input.usual[card.project]) : ''
   return {
     key: card.key,
@@ -217,7 +194,7 @@ function headOf(card: MrCard, facts: CardFacts, input: PaneInput, home: string |
     title: facts.title,
     ago: ago(card.updatedAt, now),
     mr: { href: card.url, text: `${LINK.mr} !${card.iid}` },
-    ticket: facts.ticket !== null ? { text: ticketLink !== null ? `${LINK.jira} ${facts.ticket}` : facts.ticket, href: ticketLink } : null,
+    ticket: facts.ticket !== null ? ticketChip(input.browse, facts.ticket) : null,
     repo: input.repoFilter === '' && card.project !== home ? { href: card.repo.url, text: `${LINK.repo} ${card.repo.name}` } : null,
     strip: pipeline !== undefined && pipeline.stages.length > 0 ? stripModel(pipeline.stages, now) : null,
     pipeline: pipeline !== undefined ? { href: pipeline.url, text: `${LINK.pipeline} ${time}` } : null,
@@ -233,17 +210,9 @@ function headOf(card: MrCard, facts: CardFacts, input: PaneInput, home: string |
           }
         : null,
     blocker: blocker !== undefined ? { text: `${blocker.glyph} ${blocker.words}${facts.row.length > 1 ? ` +${facts.row.length - 1}` : ''}`, tone: blocker.tone } : null,
-    people: facts.people.map((person, i) => ({
-      username: person.username,
-      label: `${callOf(person, i)}${person.openThreads > 0 ? ` ${person.openThreads}` : ''}`,
-      tone: person.face.tone,
-      glyph: person.face.glyph,
-      alt: person.face.alt,
-      plain: person.face.plain,
-      picture: person.face.picture,
-    })),
+    ...faceRows(facts, { hasSvg, writes: input.writes, key: card.key, suffix, now }),
     said: facts.said !== null ? { label: `${LINK.comment} ${facts.said.who}: ${facts.said.words}`, username: facts.said.username } : null,
-    isQuiet: isQuiet(card, facts),
+    edge: facts.verdict?.tone ?? blocker?.tone ?? 'subtle',
     pin: pinOf(
       card,
       input.pinned.find(one => pinKey(one) === card.key),
@@ -317,7 +286,7 @@ export function buildPane(given: PaneInput, now: number, surface: { hasSvg: bool
   // What a search finds is from any repo, so each card names its own, as with no repo picked.
   const rowInput = matches !== null ? { ...input, repoFilter: '' } : input
   const built = wanted.map(card => {
-    const facts = cardFacts(card, input.avatars)
+    const facts = cardFacts(card, input.avatars, input.suggested[card.key])
     return { card, facts, row: headOf(card, facts, rowInput, home, surface.hasSvg, now) }
   })
 
@@ -346,8 +315,7 @@ export function buildPane(given: PaneInput, now: number, surface: { hasSvg: bool
     }
   }
   for (const [key, row] of finished) {
-    // A quiet row draws no faces, so it takes no pictures.
-    if (row.hasPictures && !row.isQuiet) {
+    if (row.hasPictures) {
       finished.set(key, { ...row, fit: { ...row.fit, hasFaces: fits(budget.sizeOf(row, 'faces'), budget.sizeOf(row, 'line2')) } })
     }
   }
@@ -391,6 +359,6 @@ export function buildPane(given: PaneInput, now: number, surface: { hasSvg: bool
     status: statusOf(input.poll, now),
     isRefreshing: input.isReading || input.isSyncing,
     footer: footerOf(input.poll, now),
-    wake: input.isWaking ? '🔔' : '🔕',
+    wake: input.isWaking ? CONTROL.wakeOn : CONTROL.wakeOff,
   }
 }

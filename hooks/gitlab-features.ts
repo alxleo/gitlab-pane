@@ -1,6 +1,6 @@
 // What a host has of GitLab's newer fields, learned from the errors it answers: an older self-managed GitLab refuses a whole
 // document for one field it lacks, so the pane learns the lack once and sends the variant without that field from then on.
-import type { RawResponse } from './gitlab-request.ts'
+import type { RawResponse } from './gitlab-request'
 
 import type { HostFeatures } from '../types'
 
@@ -26,7 +26,10 @@ export function missingFeatures(response: RawResponse<unknown>): (keyof HostFeat
           ? ['hasTodoEntity' as const]
           : typeName === 'Discussion' && fieldName === 'truncatedDiffLines'
             ? ['hasDiffLines' as const]
-            : []
+            : // The Community Edition has no approval state at all; an older paid one has it without the suggestions.
+              (typeName === 'MergeRequest' && fieldName === 'approvalState') || (typeName === 'MergeRequestApprovalState' && fieldName === 'suggestedApprovers')
+              ? ['hasSuggestedApprovers' as const]
+              : []
   })
 }
 

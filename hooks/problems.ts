@@ -1,5 +1,5 @@
 // What `/gitlab` says about background failures: the last one per source, as plain data the atom in failures.ts holds.
-import { kindOf } from './failure.ts'
+import { kindOf } from './failure'
 
 import type { FailureKind, Problems, ProblemSource } from '../types'
 
@@ -15,10 +15,10 @@ export const withProblem = (all: Problems, source: ProblemSource, error: unknown
  * Whether a failure only says that an optional tool is not installed. acli is not needed for the pane to work, so its
  * absence is not a failure to list in `/gitlab`: a ticket says it where it matters.
  */
-export const isAbsentOptional = (source: string, kind: FailureKind): boolean => source === 'jira' && kind === 'not-installed'
+export const isAbsentOptional = (source: string, kind: FailureKind): boolean => (source === 'jira' || source === 'jira-ticket') && kind === 'not-installed'
 
 /** The sources only the session that reads GitLab works for: what it tells the others, who read nothing and so could say nothing. */
-const LEADER_SOURCES: readonly ProblemSource[] = ['gitlab', 'jira-moves', 'usual', 'avatars']
+const LEADER_SOURCES: readonly ProblemSource[] = ['gitlab', 'jira-moves', 'usual', 'avatars', 'suggested']
 
 /** What the leader has last failed with, without the times, to put in the snapshot. */
 export const leaderProblems = (all: Problems): Record<string, { message: string; kind: FailureKind }> =>
