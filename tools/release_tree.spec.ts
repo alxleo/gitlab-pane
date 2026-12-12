@@ -2,7 +2,11 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
-import { branchFree } from './release_tree.ts'
+import { branchFree, runtimeHook } from './release_tree.ts'
+
+test('the runtime import check covers hook code and leaves declaration files to the type checker', () => {
+  expect(['gitlab.generated.d.ts', 'gitlab-request.d.ts', 'unused.ts', 'card.tsx'].filter(runtimeHook)).toEqual(['unused.ts', 'card.tsx'])
+})
 
 test('a root with no path named release passes', () => {
   expect(branchFree(['hooks', 'release-tree', 'releases.md'])).toEqual([])
