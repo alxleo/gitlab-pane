@@ -28,6 +28,8 @@ hooks/format.ts
 hooks/gitlab-answer.ts
 hooks/gitlab-document.ts
 hooks/gitlab-features.ts
+hooks/gitlab-request.ts hooks/gitlab-request.d.ts
+hooks/gitlab.generated.ts hooks/gitlab.generated.d.ts
 hooks/gitlab-operations.ts
 hooks/gitlab-status.ts
 hooks/graphemes.ts
