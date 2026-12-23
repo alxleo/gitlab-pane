@@ -32920,6 +32920,7 @@ var CHECK_TONE = {
   LOCKED_PATHS: "error",
   MERGE_REQUEST_BLOCKED: "subtle",
   MERGE_TIME: "subtle",
+  MISSING_LINKED_WORK_ITEM: "warning",
   NEED_REBASE: "warning",
   NOT_APPROVED: "subtle",
   NOT_OPEN: "subtle",
