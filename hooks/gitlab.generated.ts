@@ -35,6 +35,7 @@ export type DetailedMergeStatus =
   | 'LOCKED_PATHS'
   | 'MERGEABLE'
   | 'MERGE_TIME'
+  | 'MISSING_LINKED_WORK_ITEM'
   | 'NEED_REBASE'
   | 'NOT_APPROVED'
   | 'NOT_OPEN'
@@ -45,7 +46,7 @@ export type DetailedMergeStatus =
   | 'TITLE_NOT_MATCHING'
   | 'UNCHECKED'
 
-export type MergeRequestReviewState = 'APPROVED' | 'REQUESTED_CHANGES' | 'REVIEWED' | 'REVIEW_STARTED' | 'UNAPPROVED' | 'UNREVIEWED'
+export type MergeRequestReviewState = 'APPROVED' | 'REQUESTED_CHANGES' | 'REVIEWED' | 'REVIEW_FAILED' | 'REVIEW_STARTED' | 'UNAPPROVED' | 'UNREVIEWED'
 
 export type MergeRequestState = 'all' | 'closed' | 'locked' | 'merged' | 'opened'
 
@@ -62,6 +63,7 @@ export type MergeabilityCheckIdentifier =
   | 'LOCKED_PATHS'
   | 'MERGE_REQUEST_BLOCKED'
   | 'MERGE_TIME'
+  | 'MISSING_LINKED_WORK_ITEM'
   | 'NEED_REBASE'
   | 'NOT_APPROVED'
   | 'NOT_OPEN'

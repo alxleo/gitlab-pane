@@ -72,6 +72,7 @@ test("GitLab's own merge checks give the verdict: its first failing check in wor
   // Red is what you must fix, amber a smaller fix, grey what waits on others or on time.
   expect(said(gitlabSays({ CONFLICT: 'failed' }))).toEqual(['conflict', 'error'])
   expect(said(gitlabSays({ NEED_REBASE: 'failed' }))).toEqual(['need rebase', 'warning'])
+  expect(said(gitlabSays({ MISSING_LINKED_WORK_ITEM: 'failed' }))).toEqual(['missing linked work item', 'warning'])
   expect(said(gitlabSays({ DISCUSSIONS_NOT_RESOLVED: 'failed' }))).toEqual(['discussions not resolved', 'warning'])
   // Unresolved threads it has read, it counts, as it counts approvals.
   const threads = { discussions: { nodes: [thread('Rename this.', 'bob'), thread('And this.', 'alice')] } }

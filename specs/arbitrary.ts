@@ -11,7 +11,7 @@ import type { CheckStatus, MergeStatus, MrCard } from '../types'
 
 const PIPELINE_STATUSES: readonly PipelineStatusEnum[] = ['CANCELED', 'CREATED', 'FAILED', 'MANUAL', 'PENDING', 'RUNNING', 'SKIPPED', 'SUCCESS']
 const JOB_STATUSES: readonly CiJobStatus[] = ['CANCELED', 'CREATED', 'FAILED', 'MANUAL', 'RUNNING', 'SKIPPED', 'SUCCESS']
-const REVIEW_STATES: readonly MergeRequestReviewState[] = ['APPROVED', 'REQUESTED_CHANGES', 'REVIEWED', 'REVIEW_STARTED', 'UNAPPROVED', 'UNREVIEWED']
+const REVIEW_STATES: readonly MergeRequestReviewState[] = ['APPROVED', 'REQUESTED_CHANGES', 'REVIEWED', 'REVIEW_FAILED', 'REVIEW_STARTED', 'UNAPPROVED', 'UNREVIEWED']
 const NAMES = ['ines.mendel', 'ivo.marsh', 'tessa', 'GitLabDuo', 'mel.northcote', 'ixm5302']
 
 const jobArb = fc.record({ name: fc.constantFrom('lint', 'unit', 'e2e', 'build', 'deploy'), status: fc.constantFrom(...JOB_STATUSES), allowFailure: fc.boolean() })

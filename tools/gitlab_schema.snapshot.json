@@ -995,6 +995,12 @@
             "name": "MERGE_TIME"
           },
           {
+            "deprecationReason": "Status: Experiment. Introduced in GitLab 19.8.",
+            "description": null,
+            "isDeprecated": true,
+            "name": "MISSING_LINKED_WORK_ITEM"
+          },
+          {
             "deprecationReason": null,
             "description": null,
             "isDeprecated": false,
@@ -2463,6 +2469,12 @@
             "deprecationReason": null,
             "description": null,
             "isDeprecated": false,
+            "name": "REVIEW_FAILED"
+          },
+          {
+            "deprecationReason": null,
+            "description": null,
+            "isDeprecated": false,
             "name": "REVIEW_STARTED"
           },
           {
@@ -3030,6 +3042,12 @@
             "description": null,
             "isDeprecated": false,
             "name": "MERGE_TIME"
+          },
+          {
+            "deprecationReason": null,
+            "description": null,
+            "isDeprecated": false,
+            "name": "MISSING_LINKED_WORK_ITEM"
           },
           {
             "deprecationReason": null,

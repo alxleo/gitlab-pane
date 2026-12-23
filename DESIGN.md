@@ -85,7 +85,7 @@ A failing check's tone is what it asks of you (`CHECK_TONE` in `hooks/attention.
 | Tone | Asks | Checks |
 |---|---|---|
 | `error` | a fix | `CI_MUST_PASS`, `COMMITS_STATUS`, `CONFLICT`, `LOCKED_LFS_FILES`, `LOCKED_PATHS`, `REQUESTED_CHANGES`, `SECURITY_POLICY_PIPELINE_CHECK`, `SECURITY_POLICY_VIOLATIONS` |
-| `warning` | a smaller fix | `DISCUSSIONS_NOT_RESOLVED`, `JIRA_ASSOCIATION_MISSING`, `NEED_REBASE`, `TITLE_REGEX` |
+| `warning` | a smaller fix | `DISCUSSIONS_NOT_RESOLVED`, `JIRA_ASSOCIATION_MISSING`, `MISSING_LINKED_WORK_ITEM`, `NEED_REBASE`, `TITLE_REGEX` |
 | `subtle` | waiting on others or on time | `DRAFT_STATUS`, `MERGE_REQUEST_BLOCKED`, `MERGE_TIME`, `NOT_APPROVED`, `NOT_OPEN`, `STATUS_CHECKS_MUST_PASS` |
 
 - `NOT_APPROVED` says `needs 2 approvals` where the pane knows the count.
