@@ -2,6 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Keeps the pinned actions, mise.toml's tools, the dev-time npm packages and the two Claude Codes CI tests current. The mod itself has no npm packages.",
   "extends": ["config:recommended", "schedule:monthly"],
+  "updateNotScheduled": true,
   "minimumReleaseAge": "14 days",
   "packageRules": [
     {
