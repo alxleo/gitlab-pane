@@ -33,7 +33,7 @@ No names of people, no mention of who or what wrote the change, no branch names 
 
 A separate agent reviews every pull request before it opens, however it opens (`gh pr create`, the GitHub connector, `gh api`). Nobody asks for it: whoever opens the pull request has it run. A description without its Review part is not ready.
 
-Only a change whose every file is Markdown skips it. Changes to AGENTS.md, `.claude/CLAUDE.md`, PRODUCT_BRIEF.md and DESIGN.md never skip it, because agents act on them. Neither does README.md, whose tables `npm run docs -- check` holds to the code. A test, tool, workflow or configuration counts as code.
+Only two changes skip it: one whose every file is Markdown, and a Renovate update that `renovate.json` lets merge by itself. Changes to AGENTS.md, `.claude/CLAUDE.md`, PRODUCT_BRIEF.md and DESIGN.md never skip it, because agents act on them. Neither does README.md, whose tables `npm run docs -- check` holds to the code. A test, tool, workflow or configuration counts as code.
 
 1. Commit the finished change, with `npm run check` and `npm test` passing, so the reviewer reads what will ship.
 2. Start a separate agent for the review. Reading your own change again does not count. An implementer that may not start agents hands the branch back to whoever asked, who runs the review before the pull request opens.

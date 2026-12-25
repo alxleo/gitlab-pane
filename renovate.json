@@ -22,9 +22,10 @@
       "groupName": "tooling"
     },
     {
-      "description": "The linter and the compiler in one pull request, majors included: oxlint-tsgolint's version names the TypeScript it is built on (7.0.2005 is 7.0), oxlint requires a tsgolint at least as new, @oxlint/plugins types the local rules for that oxlint, and oxc-parser reads the same tree for tools/lint_rules.ts and tools/directives.ts. Raised apart, `typescript` and the type-aware lint would check against two TypeScripts.",
+      "description": "The linter and the compiler in one pull request, majors included: oxlint-tsgolint's version names the TypeScript it is built on (7.0.2005 is 7.0), oxlint requires a tsgolint at least as new, @oxlint/plugins types the local rules for that oxlint, and oxc-parser reads the same tree for tools/lint_rules.ts and tools/directives.ts. Raised apart, `typescript` and the type-aware lint would check against two TypeScripts. A person merges it, because Renovate leaves out a member whose release is not yet 14 days old.",
       "matchPackageNames": ["typescript", "oxlint", "oxlint-tsgolint", "@oxlint/plugins", "oxc-parser"],
-      "groupName": "lint and compiler"
+      "groupName": "lint and compiler",
+      "automerge": false
     },
     {
       "description": "The one Claude Code the checks run, locally and in CI: package.json's devDependency, which `npm ci` installs, so a machine's own Claude Code never moves the checks. It comes alone, majors and minors alike, as a new version can draw the pane differently: screens.yml then fails until `npm run screens -- render` is committed.",
@@ -39,8 +40,8 @@
       "groupName": "Claude Code stable channel"
     },
     {
-      "description": "A person merges updates to workflows and to security or credential files. A group that touches one of them waits as a whole.",
-      "matchFileNames": [".github/**", "/(^|[._/-])(security|secrets?|credentials?|tokens?|keys?|passwords?|auth|env|npmrc)([._/-]|$)/i"],
+      "description": "A person merges updates to workflows, to mise.toml, whose scanners move with the workflows' pins, and to security or credential files. A group that touches one of them waits as a whole.",
+      "matchFileNames": [".github/**", "mise.toml", "/(^|[._/-])(security|secrets?|credentials?|tokens?|keys?|passwords?|auth|env|npmrc)([._/-]|$)/i"],
       "automerge": false
     }
   ],
