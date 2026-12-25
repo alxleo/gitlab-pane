@@ -1,9 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Keeps the pinned actions, mise.toml's tools, the dev-time npm packages and the two Claude Codes CI tests current. The mod itself has no npm packages.",
-  "extends": ["config:recommended", "schedule:monthly"],
+  "extends": ["config:recommended", "schedule:monthly", ":automergeMinor", ":automergeDigest", ":approveMajorUpdates"],
   "updateNotScheduled": true,
   "minimumReleaseAge": "14 days",
+  "vulnerabilityAlerts": {
+    "description": "A security fix skips the 14 days, so a person merges it.",
+    "automerge": false
+  },
   "packageRules": [
     {
       "description": "The pinned actions and mise.toml's tools in one pull request a month, so actionlint's image digest in check.yml and its pin in mise.toml move together.",
@@ -33,6 +37,11 @@
       "matchDepTypes": ["stable channel"],
       "followTag": "stable",
       "groupName": "Claude Code stable channel"
+    },
+    {
+      "description": "A person merges updates to workflows and to security or credential files. A group that touches one of them waits as a whole.",
+      "matchFileNames": [".github/**", "/(^|[._/-])(security|secrets?|credentials?|tokens?|keys?|passwords?|auth|env|npmrc)([._/-]|$)/i"],
+      "automerge": false
     }
   ],
   "customManagers": [
