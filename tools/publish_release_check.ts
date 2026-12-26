@@ -213,8 +213,8 @@ try {
   // With this environment a run publishes, so an argument has to end it before it does anything.
   assert.equal(attempt('help', {}, { args: ['--help'] }).status, 0, '--help only says how the publisher is used')
   assertNothingPublished()
-  for (const argument of ['--dry-run', '--']) {
-    assert.notEqual(attempt(`argument${argument}`, {}, { args: [argument] }).status, 0, `${argument} is refused`)
+  for (const args of [['--dry-run'], ['--'], ['--help', '--dry-run']]) {
+    assert.notEqual(attempt(`argument${args.join('')}`, {}, { args }).status, 0, `${args.join(' ')} is refused`)
     assertNothingPublished()
   }
 
