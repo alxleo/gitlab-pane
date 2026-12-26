@@ -30,7 +30,7 @@ export const MERGE_STATUS_ASK = { documents: { MergeStatus: MERGE_STATUS }, comp
  * CONFLICT, twice in a row, inside the authored query for MRs that this query and each MR's own lookup called MERGEABLE.
  */
 export const mergeStatusQuery = (features: HostFeatures): Request<MergeStatusQuery> | null =>
-  features.hasMergeVerdict ? { operation: 'MergeStatus', query: MERGE_STATUS, variables: {} } : null
+  features.hasMergeVerdict ? { operation: 'MergeStatus', query: MERGE_STATUS_ASK.documents.MergeStatus, variables: {} } : null
 
 /** GitLab's merge checks of an MR, and what it says of merging it, from the same answer. */
 export type GitLabVerdict = { checks: MergeStatus; merging: Merging }

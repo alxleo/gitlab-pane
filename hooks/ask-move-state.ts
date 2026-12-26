@@ -20,7 +20,7 @@ export const MOVE_STATE_ASK = { documents: { MoveState: MOVE_STATE }, complexity
 /** One MR as a move needs it, read fresh (`COMPLEXITY.MoveState`). */
 export const moveStateQuery = (path: string, iid: number): Request<MoveStateQuery> => ({
   operation: 'MoveState',
-  query: MOVE_STATE,
+  query: MOVE_STATE_ASK.documents.MoveState,
   variables: { path, iid: String(iid) } satisfies MoveStateQueryVariables,
 })
 

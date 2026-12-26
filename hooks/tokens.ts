@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { readHosts } from './data'
-import { environmentToken, GLAB_VARIABLES, present } from './gitlab-answer'
+import { environmentToken, GLAB_VARIABLES, trimmedOrNull } from './gitlab-answer'
 import type { Source } from './gitlab-answer'
 import { parseTokens } from './hosts'
 import { remembered } from './in-flight'
@@ -30,7 +30,7 @@ async function fromEnvironment($: EngineInterface, host: string, hosts: readonly
 async function fromGlab($: EngineInterface, host: string): Promise<string | null> {
   const unset = GLAB_VARIABLES.flatMap(name => ['-u', name])
   const ran = await runText($, 'env', [...unset, 'glab', 'config', 'get', 'token', '--host', host], { timeoutMs: 15_000 })
-  return ran.ok ? present(ran.value) : null
+  return ran.ok ? trimmedOrNull(ran.value) : null
 }
 
 /** Puts the tokens the settings hold in memory, for `tokenFor` to find. They are in no atom or store. */

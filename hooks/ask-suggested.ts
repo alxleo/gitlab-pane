@@ -44,7 +44,7 @@ export const suggestedQuery = (path: string, iid: number, features: HostFeatures
   features.hasSuggestedApprovers
     ? {
         operation: 'Suggested',
-        query: SUGGESTED,
+        query: SUGGESTED_ASK.documents.Suggested,
         variables: { path, iid: String(iid) } satisfies SuggestedQueryVariables,
       }
     : null

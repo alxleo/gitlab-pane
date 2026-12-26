@@ -1,4 +1,4 @@
-// The merge: one of the two documents that change anything in GitLab, sent once the person has pressed for it.
+// The merge: one of the documents that change anything in GitLab, sent once the person has pressed for it.
 import type { MergeMutation, MergeMutationVariables, MergeStrategyEnum } from './gitlab.generated'
 import { isSome } from './decode'
 import type { RawResponse, Request } from './gitlab-request'
@@ -28,7 +28,7 @@ export const MERGE_ASK = { documents: { Merge: MERGE }, writes: ['Merge'] } as c
  */
 export const mergeWrite = (path: string, iid: number, sha: string, strategy: MergeStrategyEnum | null, squash: boolean): Request<MergeMutation> => ({
   operation: 'Merge',
-  query: MERGE,
+  query: MERGE_ASK.documents.Merge,
   variables: { path, iid: String(iid), sha, squash, ...(strategy !== null ? { strategy } : {}) } satisfies MergeMutationVariables,
 })
 

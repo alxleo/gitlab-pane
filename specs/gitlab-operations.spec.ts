@@ -1,12 +1,28 @@
 import { expect, test } from 'vitest'
 import { Kind, parse, visit } from 'graphql'
 
+import { addReviewerWrite } from '../hooks/ask-add-reviewer'
+import { authoredQuery } from '../hooks/ask-authored'
+import { failuresQuery } from '../hooks/ask-failures'
+import { inboxAuthoredQuery } from '../hooks/ask-inbox-authored'
+import { inboxBriefQuery } from '../hooks/ask-inbox-brief'
+import { inboxFollowProjectQuery, inboxFollowUserQuery } from '../hooks/ask-inbox-follow'
+import { inboxQueueQuery } from '../hooks/ask-inbox-queue'
+import { inboxTodosQuery } from '../hooks/ask-inbox-todos'
+import { landedQuery } from '../hooks/ask-landed'
 import { mergeWrite } from '../hooks/ask-merge'
+import { mergeStatusQuery } from '../hooks/ask-merge-status'
 import { moveStateQuery } from '../hooks/ask-move-state'
+import { pinnedQuery } from '../hooks/ask-pinned'
+import { replyWrite } from '../hooks/ask-reply'
+import { suggestedQuery } from '../hooks/ask-suggested'
+import { threadsQuery } from '../hooks/ask-threads'
+import { usualQuery } from '../hooks/ask-usual'
 import { COMPLEXITY, DOCUMENTS, isWrite } from '../hooks/gitlab-operations'
 import type { Operations } from '../hooks/gitlab-operations'
 import { INBOX_FRAGMENTS } from '../hooks/inbox-fragments'
 import { MR_FRAGMENTS } from '../hooks/mr-fragments'
+import type { HostFeatures } from '../types'
 
 const isOperation = (name: string): name is keyof Operations => Object.hasOwn(DOCUMENTS, name)
 
@@ -24,6 +40,32 @@ test('a document that changes GitLab is a mutation and is sent once; every other
   }
   expect(isWrite(mergeWrite('g/p', 1, 'abc', null, false))).toBe(true)
   expect(isWrite(moveStateQuery('g/p', 1))).toBe(false)
+})
+
+test('every request sends the document registered for its operation, so its fragments go with it', () => {
+  const current: HostFeatures = { hasMergeVerdict: true, hasReviewStates: true, hasTodoEntity: true, hasDiffLines: true, hasCommentFilter: true, hasSuggestedApprovers: true }
+  const older: HostFeatures = { ...current, hasReviewStates: false, hasTodoEntity: false, hasDiffLines: false }
+  const pin = { url: '', host: 'gitlab.com', path: 'g/p', iid: 1 }
+  const requests = [
+    ...[current, older].flatMap(features => [authoredQuery(features, { kind: 'open' }), pinnedQuery(pin, features), threadsQuery('g/p', 1, features), inboxTodosQuery(features)]),
+    mergeStatusQuery(current),
+    suggestedQuery('g/p', 1, current),
+    usualQuery('g/p'),
+    failuresQuery('g/p', 1),
+    landedQuery('g/p', 'abc', 'main'),
+    moveStateQuery('g/p', 1),
+    inboxQueueQuery(),
+    inboxAuthoredQuery('2026-01-01'),
+    inboxBriefQuery('g/p', 1),
+    inboxFollowUserQuery('ana', '2026-01-01'),
+    inboxFollowProjectQuery('g/p', '2026-01-01'),
+    mergeWrite('g/p', 1, 'abc', null, false),
+    replyWrite('gid://gitlab/MergeRequest/1', 'gid://gitlab/Discussion/a', 'done'),
+    addReviewerWrite('g/p', 1, 'ana'),
+  ].filter(request => request !== null)
+  // Every operation is here, so a new one cannot be left out.
+  expect(requests.map(request => request.operation).toSorted()).toEqual(Object.keys(DOCUMENTS).toSorted())
+  expect(requests.filter(request => request.query !== DOCUMENTS[request.operation]).map(request => request.operation)).toEqual([])
 })
 
 test('no write is scored: scoring a document sends it to gitlab.com', () => {
