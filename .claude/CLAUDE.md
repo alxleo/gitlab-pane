@@ -16,19 +16,20 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 | Rule | Detail |
 | --- | --- |
 | The core is pure code on plain data | The files in `include` of `tsconfig.core.json`: the one list (`tools/core.ts` reads it for the linter and `tools/check_core.ts`). `claude-code` is not importable there. A new file joins by being listed, and a `.ts` file in `hooks/` that imports nothing of the engine, no package and no module that does must be (`local/core-imports`). |
-| Imports | `claude plugin validate` type-checks `hooks/`, `types/` and `tests/` with the engine's own compiler options, which refuse a `.ts` import path. So files there, and `specs/`, import without extensions; a core file imports core files and `../types`. `tools/` and `chatgpt/` import by `.ts` path, and Node runs them with `--import ./tools/resolve_ts.ts`, which finds the core's extensionless imports. |
+| Imports | `claude plugin validate` type-checks `hooks/`, `types/` and `tests/` with the engine's own compiler options, which refuse a `.ts` import path. So files there, and `specs/`, import without extensions; a core file imports core files and `../types`. `tools/` and `chatgpt/` import by `.ts` path, and Node runs them with `--import ./tools/resolve_ts.ts`, which finds the core's extensionless imports. `hooks/` and `types/` import nothing from the `tools/`, `chatgpt/`, `tests/` or `specs/` folders. |
 | New logic | On plain data goes in the core, with a test on plain data. Engine-facing files stay thin: `pane.tsx`, `card.tsx`, `poll.ts`, `choices.ts`, `data.ts`, `inbox.ts`, `replies.ts`, `register.tsx`. |
 | `chatgpt/` | The ChatGPT plugin ([chatgpt/README.md](../chatgpt/README.md)): a stdio MCP server and an MCP App panel on the core's rows and moves. It imports core files by `.ts` path and nothing of the engine; logic it needs on plain data goes in the core. Its made-up GitLab answers through `tests/gitlab_fake.ts`. |
 | `fromGitLab` (`markdown.ts`) | Turns text into GitLab's Markdown to draw; only `mr-card.ts` imports it (`local/only-importers`). Anything else gets such text from `cleanBody`. |
-| Module state | None: no module `let` or mutated `const`. State lives in atoms. `in-flight.ts` alone holds promises and callbacks; it needs nothing of the engine, so it is in the core and its spec runs on plain Node. Core logic stays off it: what it serialises is engine work. |
+| GitLab requests and tokens | In `hooks/`, only `graphql.ts` calls `$.http` or `tokenFor`: it sends a write once and takes the token out of an error's words. Other requests do not go through it: avatars are fetched with `curl` (`side-reads.ts`, no token), and Jira goes through `acli`. |
+| Module state | None: no module `let` or mutated `const` (a reload starts it over, a second session shares it, a test cannot reset it). State lives in atoms. `in-flight.ts` alone holds promises and callbacks; it needs nothing of the engine, so it is in the core and its spec runs on plain Node. Core logic stays off it: what it serialises is engine work. |
 | Size | No file in `hooks/` over 400 lines. |
-| Conditions | No `if (text)` or `if (count)` anywhere: say `!== ''`, `> 0`, `!== null`. |
+| Conditions | No `if (text)` or `if (count)` anywhere: say `!== ''`, `> 0`, `!== null` (`''` and `0` are values). |
 
 ## Types
 
 - No `x as T` (`as const` is fine). The only assertions: `decodeGraphql` in `decode.ts` (GitLab checked the answer against the schema the types came from), and the private `brand` in `markdown.ts`, `model-text.ts` and `svg.ts`.
 - Narrow with a type guard. An annotated `x is T` must test `x` in its body (`typeof`, `in`, `instanceof`, `Array.isArray`, or a call of another guard); a null check is left unannotated for the compiler to infer. An overload implementation returns no more than its signatures.
-- No `any`, no `!`. No `JSON.parse`: use `parseJson`.
+- No `any`, no `!`. No `JSON.parse`: use `parseJson` (`JSON.parse` answers `any`, a cast in disguise).
 - Each question to GitLab is one `ask-*.ts` module: its documents (static strings), request, cost (`COMPLEXITY`) and the reading of its answer. Shared fragments live in `mr-fragments.ts` and `inbox-fragments.ts`; `documentOf` appends the ones a document spreads. `gitlab-operations.ts` adds the modules up; `gitlab-features.ts` learns what an old host lacks. `hooks/gitlab.generated.ts` is made from the documents and `tools/gitlab_schema.snapshot.json` by `npm run schema -- types`. Never edit it; a stale one fails `npm run check`. `schema -- snapshot` refreshes the snapshot from gitlab.com.
 - `types/index.d.ts` stays one self-contained file (`claude plugin validate --strict`): domain types cannot move out, and every atom key is declared there.
 - The engine's declarations are not committed: `npm run setup` unpacks them into git-ignored `.claude-plugin/types/`. `tsconfig.core.json` has none, which keeps the core off the engine.
@@ -39,7 +40,7 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 | Constraint | Consequence |
 | --- | --- |
 | A hook's matcher is read from literals and consts in `register.tsx` only | `PANE` lives there, beside `PANE_ID` in `panes.ts`; `tests/register.test.ts` keeps them equal. |
-| An atom is read and written only in the file that declares it (`claude plugin validate` fails otherwise) | Go through that file's functions: `data.ts`, `choices.ts`, `panes.ts`, `failures.ts`, `inbox.ts`, `job-failures.ts`, `replies.ts`, `writes.ts` (every write to GitLab: what was confirmed, sent, and how it ended). |
+| An atom is read and written only in the file that declares it (`claude plugin validate` fails otherwise) | Go through that file's functions: `data.ts`, `choices.ts`, `panes.ts`, `failures.ts`, `inbox.ts`, `job-failures.ts`, `replies.ts`, `jira-mover.ts`, `writes.ts` (every write to GitLab: what was confirmed, sent, and how it ended). |
 | `$` goes in no object, and is passed on only into function declarations (`function quietly($, …)`), not arrow consts | The draw kit (`kit.tsx`) holds no `$`; `buildCard($, kit, …)` takes both. |
 | A render hook may not write an atom | What it records (`health` in `register.tsx`, `drawn` in `in-flight.ts`) cannot be one. |
 | The desktop draws nothing for a tree past 100,000 characters | `DRAWING_BUDGET` in `drawing.ts` is 85,000. Measure with `measure`; drop rows rather than overshoot. |
@@ -50,7 +51,7 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 ## Words the model reads
 
 - Wakes and `watch_mr` answers never carry other people's words (comments, descriptions, titles): only who, what and where.
-- Text from GitLab reaches the model only through `foreign` in `model-text.ts`.
+- Text from GitLab reaches the model only through `foreign` in `model-text.ts`: whoever can open an MR writes that text.
 
 ## Toolchain
 
@@ -59,12 +60,13 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 - gitleaks, actionlint and zizmor are not Node tools: CI runs them; `npm run scan` runs those installed.
 - Formatting is Biome's (`biome.jsonc`, formatter only): never hand-format, run `npm run format`. oxlint sets no formatting rule; keep it that way, so the two cannot disagree. A tool that generates a file formats its output through `tools/format.ts`.
 - On editing a core file, `.claude/settings.json` runs the core's `tsc`, `oxlint` and `biome format`: read what it says.
+- `npm run rig` runs the mod against the real GitLab, and `--press` presses for real: a merge pressed twice there is a merge. `npm test` runs on fakes.
 
 ## Before you commit
 
-- Run `npm run check` and `npm test`; CI runs the same and has gone red when a branch skipped one.
-- Messages are conventional (`feat:`, `fix(jira):`, `docs:` …); commitlint checks them. Do not edit `CHANGELOG.md`: releases write it.
-- Author and committer must be GitHub noreply addresses (CI fails any other). Set git's `author.*` and `committer.*` apart, not `user.*`, so a rebase keeps both right. In an agent container, `author.*` is the human's noreply identity and `committer.*` is `Claude <noreply@anthropic.com>`.
+- Run `npm run check` and `npm test`; CI runs the same, plus the release publisher's own test, and has gone red when a branch skipped one. On a pull request that changes only Markdown, CI skips the tests, and of `check:fast` runs only `docs -- check`.
+- Messages are conventional (`feat:`, `fix(jira):`, `docs:` …); commitlint checks them. Do not edit `CHANGELOG.md`: it holds the history up to 0.4.4, and later notes are on GitHub Releases.
+- Author and committer must be GitHub noreply addresses, so that no personal address is published (CI fails any other). Set git's `author.*` and `committer.*` apart, not `user.*`, so a rebase keeps both right. In an agent container, `author.*` is the human's noreply identity and `committer.*` is `Claude <noreply@anthropic.com>`.
 
 ## Before you open a pull request
 
