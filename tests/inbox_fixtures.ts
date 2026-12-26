@@ -1,9 +1,11 @@
 import type { MergeRequestState, PipelineStatusEnum, TodoActionEnum } from '../hooks/gitlab.generated'
 import { NOW } from './fixtures'
 import type { Answers } from './gitlab_fake'
+import type { InboxKind, InboxMr, InboxSignal, InboxSnapshot } from '../types'
 
 /** The inbox's GitLab as tests and scenes set it: the answers to the inbox documents, and builders for what they hold. */
-const MINUTES_AGO = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+export const AGO = (minutes: number) => NOW - minutes * 60_000
+export const MINUTES_AGO = (minutes: number) => new Date(AGO(minutes)).toISOString()
 
 export type Person = { username: string; name: string }
 export type Fields = {
@@ -148,6 +150,64 @@ export const brief = (iid: number, over: Partial<BriefMr> = {}): BriefMr => ({
     ],
   },
   ...over,
+})
+
+// The specs of the inbox's modules build their data with these, plainer than a world's: an answer's MR with no ticket in its
+// title, its author a username alone, and the inbox's own MR, signal and snapshot.
+
+export const inboxSignal = (kind: InboxKind, minutes: number, actor = 'bob', over: Partial<InboxSignal> = {}): InboxSignal => ({
+  kind,
+  actor,
+  at: AGO(minutes),
+  note: null,
+  excerpt: '',
+  ...over,
+})
+
+export const inboxMr = (iid: number, signals: InboxSignal[], over: Partial<InboxMr> = {}): InboxMr => ({
+  host: 'gitlab.com',
+  path: 'g/p',
+  iid,
+  title: `thing ${iid}`,
+  url: `https://gitlab.com/g/p/-/merge_requests/${iid}`,
+  author: 'alice',
+  authorName: 'Alice',
+  isMine: false,
+  state: 'opened',
+  isDraft: false,
+  inQueue: false,
+  isFollowed: false,
+  cutoff: null,
+  signals,
+  ...over,
+})
+
+export const inboxSnapshot = (mrs: InboxMr[], hosts: InboxSnapshot['hosts'] = { 'gitlab.com': { user: 'me', failure: null } }): InboxSnapshot => ({
+  at: NOW,
+  hosts,
+  mrs,
+  landed: [],
+})
+
+export const answerFields = (iid: number, author = 'alice') => ({
+  iid: String(iid),
+  state: 'opened' as const,
+  title: `thing ${iid}`,
+  webUrl: `https://gitlab.com/g/p/-/merge_requests/${iid}`,
+  draft: false,
+  createdAt: MINUTES_AGO(1_000),
+  author: { username: author, name: author },
+  project: { fullPath: 'g/p' },
+})
+
+/** A note `minutes` old, a system note when `action` says what happened. */
+export const answerNote = (id: number, minutes: number, who: string, body: string, action: string | null = null, bot = false) => ({
+  id: `gid://gitlab/Note/${id}`,
+  body,
+  system: action !== null,
+  createdAt: MINUTES_AGO(minutes),
+  author: { username: who, name: who.toUpperCase(), bot },
+  systemNoteMetadata: action === null ? null : { action },
 })
 
 /** GitLab's answers to the inbox documents (and the brief) as `world` holds them; `isDown` is the network's, set on the fake host. */

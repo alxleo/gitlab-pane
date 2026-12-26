@@ -9,8 +9,9 @@ import type {
   ThreadFieldsFragment,
   CommentFieldsFragment,
 } from '../hooks/gitlab.generated'
-import type { CheckStatus, MergeStatus } from '../types'
+import type { CheckStatus, MergeStatus, MrCard, Pinned } from '../types'
 import { present } from '../hooks/decode'
+import { toCard } from '../hooks/mr-card'
 import type { ListedPipeline, RawJob, RawNote, RawPipeline, RawStage } from '../hooks/mr-fragments'
 
 /** An element of a drawn tree, as far as `unhinted` reads one. */
@@ -146,6 +147,15 @@ export const project = (fullPath = 'g/p', host = HOST) => ({
   fullPath,
   name: fullPath.split('/').pop() ?? fullPath,
   webUrl: `https://${host}/${fullPath}`,
+})
+
+/** MR `iid` of `g/p` as a session pins it. */
+export const pin = (iid: number, origin?: 'raised' | 'watched'): Pinned => ({
+  url: `https://gitlab.com/g/p/-/merge_requests/${iid}`,
+  host: HOST,
+  path: 'g/p',
+  iid,
+  ...(origin !== undefined ? { origin } : {}),
 })
 
 export const user = (username: string, bot = false) => ({
@@ -326,3 +336,6 @@ export const heavyMr = (iid: number, over: Partial<Mr> = {}): Mr =>
     discussions: { nodes: Array.from({ length: 6 }, (_, t) => thread(`${'A long comment. '.repeat(40)}${t}`, t % 2 === 1 ? 'first.reviewer' : 'second.reviewer')) },
     ...over,
   })
+
+/** `heavyMr` as the card the pane keeps of it. */
+export const heavyCard = (iid: number): MrCard => toCard(HOST, heavyMr(iid))
