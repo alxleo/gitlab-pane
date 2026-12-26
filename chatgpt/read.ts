@@ -11,7 +11,7 @@ import { pinnedMr, pinnedQuery } from '../hooks/ask-pinned.ts'
 import { Failure, messageOf } from '../hooks/failure.ts'
 import { environmentToken, GLAB_VARIABLES, isWorthAnotherTry, present, readAnswer, refusalOf } from '../hooks/gitlab-answer.ts'
 import type { Answer, Source } from '../hooks/gitlab-answer.ts'
-import { missingFeatures } from '../hooks/gitlab-features.ts'
+import { ALL_FEATURES, missingFeatures } from '../hooks/gitlab-features.ts'
 import { isWrite } from '../hooks/gitlab-operations.ts'
 import type { RawResponse, Request } from '../hooks/gitlab-request.ts'
 import type { AuthoredPlainQuery, AuthoredQuery } from '../hooks/gitlab.generated.ts'
@@ -23,7 +23,7 @@ import { pinKey } from '../hooks/mr-url.ts'
 import { conflictsTask, nextMove } from '../hooks/next-move.ts'
 import { buildPane } from '../hooks/pane-model.ts'
 import type { RowModel } from '../hooks/pane-model.ts'
-import { slimCard, slimChecks } from '../hooks/slim.ts'
+import { slimCard, slimVerdicts } from '../hooks/slim.ts'
 
 import type { HostFeatures, MrCard, Pressed } from '../types/index.d.ts'
 
@@ -131,7 +131,7 @@ export function connect(host: string, through: { token: string; source: Source; 
 
 /** The user's open MRs with GitLab's merge verdicts, read side by side as the mod's `read-gitlab.ts` reads them. */
 export async function openMrs(gitlab: GitLab): Promise<MrCard[]> {
-  let features: HostFeatures = { hasMergeVerdict: true, hasReviewStates: true, hasTodoEntity: true, hasDiffLines: true, hasCommentFilter: true, hasSuggestedApprovers: true }
+  let features: HostFeatures = ALL_FEATURES
   let authored = await gitlab.graphql(authoredQuery(features, { kind: 'open' }))
   const lacking = missingFeatures(authored)
   if (lacking.length > 0) {
@@ -174,8 +174,7 @@ function cardsFrom(
   singles: readonly MrCard[] = [],
   withoutJobs: ReadonlySet<string> = new Set()
 ): MrCard[] {
-  const verdicts: Map<string, GitLabVerdict> | null =
-    judged === null ? null : new Map([...judged].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]))
+  const verdicts = judged === null ? null : slimVerdicts(judged)
   const fetched = listedMrs(authored).map(raw => slimCard(toCard(host, raw)))
   return mergeReads({ scope: 'open', base: [], fetched, singles, pinned: new Set(), verdicts, withoutJobs })
 }

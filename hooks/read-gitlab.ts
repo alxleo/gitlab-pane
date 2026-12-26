@@ -10,7 +10,7 @@ import { askVariant } from './graphql'
 import { toCard } from './mr-card'
 import { cursorAfter, mergeReads, movingRows, scopeFor } from './incremental'
 import { pinKey } from './mr-url'
-import { slimCard, slimChecks } from './slim'
+import { slimCard, slimVerdicts } from './slim'
 import type { Cursor } from './snapshot'
 
 import type { MrCard, Pinned } from '../types'
@@ -63,9 +63,7 @@ async function readHost($: EngineInterface, input: HostAsk): Promise<HostRead> {
   const [authored, verdicts] = await Promise.all([
     askVariant($, host, features => authoredQuery(features, scope)),
     askVariant($, host, mergeStatusQuery)
-      .then(answer =>
-        answer !== null ? new Map([...readMergeStatus(host, answer)].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }])) : null
-      )
+      .then(answer => (answer !== null ? slimVerdicts(readMergeStatus(host, answer)) : null))
       .catch((error: unknown) => {
         notes.push(asFailure(error, message => `merge status: ${message}`))
         return null
