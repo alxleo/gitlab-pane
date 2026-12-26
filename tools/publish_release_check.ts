@@ -1,6 +1,6 @@
 // Checks tools/publish_release.ts against real Git. The workflow's other steps build and validate the real tree with both
-// clients, so here the build and GitHub are fakes: a rejected atomic push and a failed GitHub Release are tried against a
-// bare repository on this disk.
+// clients, so here the build and GitHub are fakes: a rejected atomic push, a failed GitHub Release and signals are tried
+// against a bare repository on this disk.
 //
 //   node --import ./tools/resolve_ts.ts tools/publish_release_check.ts
 import { strict as assert } from 'node:assert'
@@ -11,25 +11,31 @@ import { delimiter, join } from 'node:path'
 
 const ROOT = join(import.meta.dirname, '..')
 
-// Stands in for `npm run release-tree -- build <tree> 0.4.5`. With FIXTURE_SIGNAL it sends the publisher that signal
-// instead, and stays alive meanwhile, so that the publisher is signalled while a program of its own is running.
+// Stands in for `npm run release-tree -- build <tree> 0.4.5`. With FIXTURE_SIGNAL it first sends the publisher that signal,
+// takes the one the publisher passes on, and builds all the same, so that only the publisher can end the run there.
 const NPM = String.raw`#!/usr/bin/env node
 const assert = require('node:assert')
 const { mkdirSync, writeFileSync } = require('node:fs')
 const args = process.argv.slice(2)
 const [, , , , tree, version] = args
 assert.deepStrictEqual(args, ['run', 'release-tree', '--', 'build', tree, '0.4.5'])
-if (process.env.FIXTURE_SIGNAL !== undefined) {
-  process.kill(process.ppid, process.env.FIXTURE_SIGNAL)
-  setTimeout(() => {}, 1000)
-} else {
+const build = () => {
   mkdirSync(tree)
   writeFileSync(tree + '/version', version + '\n')
 }
+const signal = process.env.FIXTURE_SIGNAL
+if (signal === undefined) {
+  build()
+} else {
+  process.on(signal, () => writeFileSync(process.env.RELEASE_FIXTURE + '/passed-on', signal))
+  process.kill(process.ppid, signal)
+  setTimeout(build, 500)
+}
 `
 
-// Stands in for `gh release view` and `gh release create`; the release can be made only once `allow-create` is there.
-// With FIXTURE_INTERRUPT, a lookup sends the publisher SIGINT: at 'both' it takes one too, as Ctrl-C sends it to both.
+// Stands in for `gh release view` and `gh release create`; the release can be made only once `allow-create` is there. With
+// FIXTURE_INTERRUPT a lookup sends the publisher SIGINT: at 'publisher' it takes the one passed on and still answers, and
+// at 'both' it ends by one of its own, as Ctrl-C sends it to both.
 const GH = String.raw`#!/usr/bin/env node
 const assert = require('node:assert')
 const { appendFileSync, existsSync } = require('node:fs')
@@ -39,12 +45,12 @@ assert.strictEqual(release, 'release')
 assert.strictEqual(tag, 'v0.4.5')
 if (verb === 'view') {
   process.exitCode = existsSync(fixture('published')) ? 0 : 1
-  if (process.env.FIXTURE_INTERRUPT !== undefined) {
+  const interrupt = process.env.FIXTURE_INTERRUPT
+  if (interrupt !== undefined) {
+    if (interrupt === 'publisher') process.on('SIGINT', () => {})
     process.kill(process.ppid, 'SIGINT')
-    if (process.env.FIXTURE_INTERRUPT === 'both') {
-      process.kill(process.pid, 'SIGINT')
-      setTimeout(() => {}, 1000)
-    }
+    if (interrupt === 'both') process.kill(process.pid, 'SIGINT')
+    setTimeout(() => {}, 500)
   }
 } else {
   assert.strictEqual(verb, 'create')
@@ -53,6 +59,37 @@ if (verb === 'view') {
   assert.ok(existsSync(fixture('allow-create')))
   appendFileSync(fixture('published'), tag + '\n')
 }
+`
+
+// Stands in for tools/release_version.ts in one checkout: it interrupts the publisher alone, takes the signal passed on,
+// and still answers a version.
+const INTERRUPTING_VERSION = String.raw`process.on('SIGINT', () => {})
+process.kill(process.ppid, 'SIGINT')
+setTimeout(() => process.stdout.write('v0.4.5\n'), 500)
+`
+
+// Loaded into the publisher itself, for what no program it runs can do: raise FIXTURE_BETWEEN after one program has ended
+// and before the next starts. The line that masks the token is written between the last tag and the push. Any program
+// started from then on is noted in `started-after-signal`.
+const BETWEEN = String.raw`
+const fs = require('node:fs')
+const programs = require('node:child_process')
+const { syncBuiltinESMExports } = require('node:module')
+const { writeSync } = fs
+const { spawn } = programs
+let isRaised = false
+fs.writeSync = (...args) => {
+  if (String(args[1]).startsWith('::add-mask::')) {
+    isRaised = true
+    process.kill(process.pid, process.env.FIXTURE_BETWEEN)
+  }
+  return writeSync(...args)
+}
+programs.spawn = (...args) => {
+  if (isRaised) fs.writeFileSync(process.env.RELEASE_FIXTURE + '/started-after-signal', args[0])
+  return spawn(...args)
+}
+syncBuiltinESMExports()
 `
 
 // The remote's update hook, refusing one of the three refs, which an atomic push must take as refusing all.
@@ -83,6 +120,8 @@ try {
   mkdirSync(bin)
   program(join(bin, 'npm'), NPM)
   program(join(bin, 'gh'), GH)
+  const between = join(scratch, 'between.cjs')
+  writeFileSync(between, BETWEEN)
 
   const remote = join(scratch, 'remote.git')
   const seed = join(scratch, 'seed')
@@ -107,8 +146,11 @@ try {
   inSeed('push', '--quiet', 'origin', 'main')
   const sha = inSeed('rev-parse', 'HEAD')
 
-  /** One run of the publisher in a fresh checkout of the commit, as the workflow's; `over` changes its environment. */
-  const attempt = (name: string, over: Record<string, string> = {}) => {
+  /**
+   * One run of the publisher in a fresh checkout of the commit, as the workflow's. `over` changes its environment, `args`
+   * are the publisher's, `node` are Node's own, and `version` replaces the checkout's tools/release_version.ts.
+   */
+  const attempt = (name: string, over: Record<string, string> = {}, { args = [], node = [], version }: { args?: string[]; node?: string[]; version?: string } = {}) => {
     const checkout = join(scratch, name)
     const modules = join(checkout, 'node_modules')
     git('clone', '--quiet', remote, checkout)
@@ -118,17 +160,44 @@ try {
       symlinkSync(join(ROOT, 'node_modules', used), join(modules, used))
     }
     symlinkSync('/usr/bin/true', join(modules, '.bin', 'claude'))
-    return spawnSync(process.execPath, ['--import', './tools/resolve_ts.ts', 'tools/publish_release.ts'], {
+    if (version !== undefined) {
+      writeFileSync(join(checkout, 'tools', 'release_version.ts'), version)
+    }
+    return spawnSync(process.execPath, [...node, '--import', './tools/resolve_ts.ts', 'tools/publish_release.ts', ...args], {
       cwd: checkout,
       env: { ...env, GITHUB_SHA: sha, ...over },
       stdio: 'inherit',
     })
   }
 
+  /** What a fake noted during a run, or null; taken away, so that the next run starts without it. */
+  const noted = (name: string): string | null => {
+    const file = join(scratch, name)
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : null
+    rmSync(file, { force: true })
+    return text
+  }
+  const assertNoRelease = (): void => assert.ok(!existsSync(join(scratch, 'published')), 'no GitHub Release is made')
   const assertNothingPublished = (): void => {
     assert.equal(inRemote('rev-parse', 'release'), old, 'release has not moved')
     assert.equal(inRemote('tag', '--list', '*0.4.5'), '', 'no tag of the new version')
+    assertNoRelease()
   }
+  /** A run a signal stopped ends by that signal, with its scratch folder gone. */
+  const assertStopped = (run: ReturnType<typeof attempt>, signal: string): void => {
+    assert.equal(run.signal, signal, `a run sent ${signal} ends by it`)
+    assert.deepEqual(
+      readdirSync(scratch).filter(name => name.startsWith('gitlab-pane-release.')),
+      [],
+      'and leaves no scratch folder'
+    )
+  }
+
+  // With this environment a run publishes, so an argument has to end it before it does anything.
+  assert.equal(attempt('help', {}, { args: ['--help'] }).status, 0, '--help only says how the publisher is used')
+  assertNothingPublished()
+  assert.notEqual(attempt('argument', {}, { args: ['--dry-run'] }).status, 0, 'an argument it does not know is refused')
+  assertNothingPublished()
 
   assert.notEqual(attempt('wrong-sha', { GITHUB_SHA: old }).status, 0, 'a checkout that is not GITHUB_SHA fails')
   assertNothingPublished()
@@ -139,13 +208,19 @@ try {
   assertNothingPublished()
   unlinkSync(hook)
 
-  for (const signal of ['SIGTERM', 'SIGHUP']) {
-    assert.equal(attempt(signal, { FIXTURE_SIGNAL: signal }).signal, signal, `a run sent ${signal} dies of it`)
-    assert.deepEqual(
-      readdirSync(scratch).filter(name => name.startsWith('gitlab-pane-release.')),
-      [],
-      'and no run so far has left its scratch folder behind'
-    )
+  // A signal while a program runs is passed on to it, and the run stops although that program then succeeds.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    assertStopped(attempt(`build-${signal}`, { FIXTURE_SIGNAL: signal }), signal)
+    assert.equal(noted('passed-on'), signal, 'the program running is sent the signal')
+    assertNothingPublished()
+  }
+  // The same while the publisher is reading what a program says.
+  assertStopped(attempt('version-SIGINT', {}, { version: INTERRUPTING_VERSION }), 'SIGINT')
+  assertNothingPublished()
+  // A signal between two programs, the push the next of them.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    assertStopped(attempt(`before-push-${signal}`, { FIXTURE_BETWEEN: signal }, { node: ['--require', between] }), signal)
+    assert.equal(noted('started-after-signal'), null, 'no program starts after the signal')
     assertNothingPublished()
   }
 
@@ -158,17 +233,20 @@ try {
 
   writeFileSync(join(scratch, 'allow-create'), '')
   assert.notEqual(attempt('wrong-ref', { GITHUB_REF: 'refs/heads/other' }).status, 0, 'a ref other than main fails')
-  assert.ok(!existsSync(join(scratch, 'published')), 'and makes no GitHub Release')
-  assert.equal(attempt('interrupted', { FIXTURE_INTERRUPT: 'both' }).signal, 'SIGINT', 'an interrupted run dies of the signal')
-  assert.ok(!existsSync(join(scratch, 'published')), 'and takes a lookup cut short for no answer, not for "no release"')
+  assertNoRelease()
+  // The lookup answers "no release", and `gh release create` would succeed: after a signal it is not run.
+  assertStopped(attempt('lookup-SIGINT', { FIXTURE_INTERRUPT: 'publisher' }), 'SIGINT')
+  assertNoRelease()
+  assertStopped(attempt('ctrl-c', { FIXTURE_INTERRUPT: 'both' }), 'SIGINT')
+  assertNoRelease()
+
   assert.equal(attempt('retry').status, 0, 'a retry makes the GitHub Release of the refs already pushed')
   assert.equal(attempt('repeat').status, 0, 'a run after that changes nothing')
   assert.equal(inRemote('rev-parse', 'release'), published)
   assert.equal(readFileSync(join(scratch, 'published'), 'utf8'), 'v0.4.5\n', 'one GitHub Release')
-  assert.equal(attempt('undisturbed', { FIXTURE_INTERRUPT: 'publisher' }).status, 0, 'an interrupt its program survives does not stop a run')
 
   console.log(
-    'ok: nothing published from the wrong commit, on a refused push or on a signal; a failed or interrupted GitHub Release is made by the retry, once; another ref is refused'
+    'ok: nothing published for --help, from the wrong commit, on a refused push or after a signal; a GitHub Release that failed or was stopped is made by the retry, once; another ref is refused'
   )
 } finally {
   rmSync(scratch, { recursive: true, force: true })

@@ -1,19 +1,33 @@
 // Publishes the version Semantic Release computes for this commit of main: the `release` branch, its plugin tag and the
 // source tag advance in one atomic push, then the GitHub Release is made. check.yml runs it once main's checks pass.
+// It pushes and creates a release, so CI runs it, and tools/publish_release_check.ts against fakes.
 //
 //   node --import ./tools/resolve_ts.ts tools/publish_release.ts
 //
-// It runs in the repository's root, on what the environment holds: GITHUB_SHA and GITHUB_REF (HEAD, on main),
-// GITHUB_REPOSITORY, GITHUB_TOKEN and RUNNER_TEMP. It pushes and creates a release, so CI runs it, and
-// tools/publish_release_check.ts against fakes.
-import { spawn, spawnSync, type StdioOptions } from 'node:child_process'
+// SIGINT, SIGTERM or SIGHUP stops it: the signal is passed to the program running, and once it is seen no other program is
+// started. What was done by then stays done, for a later run to finish: a push the server already holds can still land.
+import { type ChildProcess, spawn, spawnSync, type StdioOptions } from 'node:child_process'
 import { mkdtempSync, rmSync, statSync, writeSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate as turn } from 'node:timers/promises'
+import { parseArgs } from 'node:util'
+
+const USAGE = `usage: node --import ./tools/resolve_ts.ts tools/publish_release.ts [--help]
+
+Publishes the version Semantic Release computes for HEAD of main: the release branch and two tags in one push, then the
+GitHub Release. It takes no arguments and runs in the repository's root.
+
+It reads GITHUB_SHA (HEAD), GITHUB_REF (refs/heads/main), GITHUB_REPOSITORY, GITHUB_TOKEN and RUNNER_TEMP.`
 
 const CLAUDE = 'node_modules/.bin/claude'
 const RELEASE = 'refs/remotes/origin/release'
 const CAPTURED: StdioOptions = ['inherit', 'pipe', 'inherit']
+const STOPPING = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+
+// The first signal that asked the run to stop, and the program started last.
+let stoppedBy: NodeJS.Signals | undefined
+let lastStarted: ChildProcess | undefined
 
 /** What ends a run early, with the exit status to leave: a failing program's own. */
 class Stop extends Error {
@@ -36,30 +50,45 @@ function required(name: string): string {
   return value
 }
 
+/** The signal that has asked the run to stop, if any. One turn of the event loop can miss one that arrived; two do not. */
+async function pendingStop(): Promise<NodeJS.Signals | undefined> {
+  await turn()
+  await turn()
+  return stoppedBy
+}
+
+/** Goes no further once a signal has asked the run to stop. */
+async function stopIfAsked(): Promise<void> {
+  const signal = await pendingStop()
+  if (signal !== undefined) {
+    throw new Stop(`stopped by ${signal}`)
+  }
+}
+
 /**
- * Runs a program to its end, without blocking, so that a signal is heard while it runs. No error repeats its arguments, as
- * a push's hold the token: the one `spawn` raises does, and so is not passed on.
+ * Starts a program and waits for its end without blocking, so that a signal is heard while it runs. No error repeats its
+ * arguments, as a push's hold the token: the one `spawn` raises does, and so is not passed on.
  */
-function ran(program: string, args: readonly string[], stdio: StdioOptions): Promise<Ran> {
+function started(program: string, args: readonly string[], stdio: StdioOptions): Promise<Ran> {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { stdio })
+    lastStarted = child
     let stdout = ''
     child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       stdout += chunk
     })
     child.on('error', () => reject(new Stop(`${program} did not start`, 127)))
-    child.on('close', (code, signal) => {
-      // A program a signal ended has the status a shell gives it, 128 and the signal's number.
-      const status = signal !== null ? 128 + constants.signals[signal] : (code ?? 1)
-      // An interrupt ends the run whatever was running, where a plain failure may not: no `gh release view` cut short
-      // may read as "there is no release".
-      if (signal === 'SIGINT') {
-        reject(new Stop(`${program} was interrupted`, status))
-      } else {
-        resolve({ status, stdout })
-      }
-    })
+    // A program a signal ended has the status a shell gives it, 128 and the signal's number.
+    child.on('close', (code, signal) => resolve({ status: signal !== null ? 128 + constants.signals[signal] : (code ?? 1), stdout }))
   })
+}
+
+/** Runs a program to its end. A run asked to stop neither starts one nor goes on after one, however that one ended. */
+async function ran(program: string, args: readonly string[], stdio: StdioOptions): Promise<Ran> {
+  await stopIfAsked()
+  const done = await started(program, args, stdio)
+  await stopIfAsked()
+  return done
 }
 
 /** Stops the run when the program failed; why, it has said itself. */
@@ -87,7 +116,7 @@ async function read(program: string, args: readonly string[]): Promise<string> {
   return done.stdout
 }
 
-/** Removes the scratch folder, first letting go of the worktree inside it. */
+/** Removes the scratch folder, first letting go of the worktree inside it. Not through `ran`: a stopped run cleans up too. */
 function discard(scratch: string): void {
   const checkout = join(scratch, 'published')
   if (statSync(join(checkout, '.git'), { throwIfNoEntry: false })?.isFile() === true) {
@@ -110,8 +139,7 @@ async function push(scratch: string, source: string, tag: string, pluginTag: str
 
   await run('git', ['worktree', 'add', '--detach', checkout, RELEASE])
   await run('git', ['-C', checkout, 'rm', '--quiet', '-r', '--', '.'])
-  // Every file of the tree, the dot files too (the `/.`, which `join` would drop). A program of its own, so that an
-  // interrupt during the copy ends the run.
+  // Every file of the tree, the dot files too (the `/.`, which `join` would drop).
   await run('cp', ['-a', `${tree}/.`, `${checkout}/`])
   await run('git', ['-C', checkout, 'add', '--all'])
   await run('git', [
@@ -129,7 +157,7 @@ async function push(scratch: string, source: string, tag: string, pluginTag: str
     `Built from ${required('GITHUB_REPOSITORY')}@${source}.`,
   ])
   await run('git', ['tag', tag, source])
-  // Should the commit not be read, git refuses the tag, and that is what stops the run.
+  // Not checked again: the commit just above succeeded, so there is a HEAD to read.
   await run('git', ['tag', pluginTag, (await output('git', ['-C', checkout, 'rev-parse', 'HEAD'])).stdout])
 
   const auth = Buffer.from(`x-access-token:${required('GITHUB_TOKEN')}`).toString('base64')
@@ -186,16 +214,6 @@ async function publish(): Promise<void> {
   }
 
   const scratch = mkdtempSync(join(required('RUNNER_TEMP'), 'gitlab-pane-release.'))
-  // From here on a hang-up or a termination discards the scratch folder before it ends the run.
-  for (const signal of ['SIGHUP', 'SIGTERM'] as const) {
-    process.once(signal, () => {
-      try {
-        discard(scratch)
-      } finally {
-        process.kill(process.pid, signal)
-      }
-    })
-  }
   try {
     await push(scratch, source, tag, pluginTag)
     await announce(tag, pluginTag)
@@ -204,19 +222,36 @@ async function publish(): Promise<void> {
   }
 }
 
-// An interrupt is left to the program running: one that takes it and succeeds lets the run go on, as a shell does.
-process.on('SIGINT', () => undefined)
-try {
-  await publish()
-} catch (error) {
-  if (!(error instanceof Stop)) {
-    throw error
+async function main(): Promise<void> {
+  // Listening before the first program starts, so that no signal ends this process while a program of its own goes on.
+  for (const signal of STOPPING) {
+    process.on(signal, () => {
+      stoppedBy ??= signal
+      // Does nothing to a program that has already ended.
+      lastStarted?.kill(signal)
+    })
   }
-  console.error(`publish_release: ${error.message}`)
-  process.exitCode = error.status
-  // An interrupt that ended the program running ends the run too, by the same signal, once the scratch folder is gone.
-  if (error.status === 128 + constants.signals.SIGINT) {
-    process.removeAllListeners('SIGINT')
-    process.kill(process.pid, 'SIGINT')
+  try {
+    await publish()
+  } catch (error) {
+    if (!(error instanceof Stop)) {
+      throw error
+    }
+    console.error(`publish_release: ${error.message}`)
+    process.exitCode = error.status
   }
+  // Asked once more, as a signal may have arrived during the cleanup.
+  const signal = await pendingStop()
+  if (signal !== undefined) {
+    // The scratch folder is gone by now. Ending by the signal itself lets the caller see what stopped the run.
+    process.removeAllListeners(signal)
+    process.kill(process.pid, signal)
+  }
+}
+
+// Read before anything runs: an argument it does not know ends it here.
+if (parseArgs({ options: { help: { type: 'boolean' } } }).values.help === true) {
+  console.log(USAGE)
+} else {
+  await main()
 }
