@@ -8,6 +8,7 @@
 // `plan` a pass, `afterSearch` once Jira said where the tickets are, `endOf` (or `noStep`) for each move, `endPass` last.
 import { field, text } from './decode'
 import { ticketOf } from './format'
+import { shorten } from './graphemes'
 import { isTicketKey } from './jira'
 import type { Transition } from './jira'
 
@@ -219,7 +220,7 @@ function toastOf(move: Wanted & { from?: string }, outcome: MoveOutcome, status:
   const said: Record<MoveOutcome, string | null> = {
     moved: `${move.ticket} moved to ${status}: !${move.iid} ${WHY[move.step]}.`,
     'no-step': `${move.ticket} stays in ${move.from ?? 'its status'}: its workflow has no step to ${names}.`,
-    refused: `${move.ticket} was not moved to ${names}: ${message.slice(0, 120)}`,
+    refused: `${move.ticket} was not moved to ${names}: ${shorten(message, 120)}`,
     // Nothing changed that the person did not already see; a failure is said by /gitlab, and tried again.
     settled: null,
     failed: null,
