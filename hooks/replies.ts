@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { ensureDetail } from './detail'
 import { quietly } from './failures'
-import { postedOf, replyMutation } from './ask-reply'
+import { replyRefusal, replyWrite } from './ask-reply'
 import { ask } from './graphql'
 import { CLOSED, decideArm, decidePost, mayTakeBack, openedBox, replyId, sayOf, tooLong } from './reply-model'
 import { refusalOf } from './write-model'
@@ -102,8 +102,8 @@ async function post($: EngineInterface, key: string, host: string, note: Note, t
   if ((await claimWrite($, id, held => decidePost(held, text, at))) === null) {
     return
   }
-  const refusal = await ask($, host, replyMutation(answer.mr, answer.thread, text)).then(
-    response => postedOf(host, response),
+  const refusal = await ask($, host, replyWrite(answer.mr, answer.thread, text)).then(
+    response => replyRefusal(host, response),
     (error: unknown) => refusalOf(error)
   )
   if (refusal === null || refusal.mayHaveLanded) {

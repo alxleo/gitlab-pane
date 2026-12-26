@@ -20,7 +20,7 @@ export const FAILURES_ASK = { documents: { Failures: FAILURES }, complexity: { F
 /** Why the failed jobs of an MR's pipeline failed (`COMPLEXITY.Failures`). */
 export const failuresQuery = (path: string, iid: number): Request<FailuresQuery> => ({
   operation: 'Failures',
-  query: FAILURES,
+  query: FAILURES_ASK.documents.Failures,
   variables: { path, iid: String(iid) } satisfies FailuresQueryVariables,
 })
 

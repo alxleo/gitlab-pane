@@ -14,8 +14,8 @@ export type Source = 'the environment' | 'glab' | 'the plugin settings'
 /** Whether a read is sent once more after this answer: GitLab's edge answers 52x now and then. A write is never sent twice. */
 export const isWorthAnotherTry = (answer: Answer): boolean => answer.status >= 500
 
-/** The refusal a 401 or 403 is, or null for any other status. A 401 means the token is to be asked for again. */
-export function refusalOf(host: string, source: Source, status: number, needs: string): Failure | null {
+/** The failure a 401 or 403 is, or null for any other status. A 401 means the token is to be asked for again. */
+export function statusFailure(host: string, source: Source, status: number, needs: string): Failure | null {
   if (status === 401) {
     return new Failure('unauthorized', `${host} rejected the token from ${source} (HTTP 401)`)
   }
@@ -31,7 +31,7 @@ export function refusalOf(host: string, source: Source, status: number, needs: s
  * one who read it, which is then said instead of "not JSON". A read needs a token with the `read_api` scope, a write `api`.
  */
 export function readAnswer<Data>(host: string, source: Source, answer: Answer, scope: 'read_api' | 'api', isCut: (text: string) => string | null): RawResponse<Data> {
-  const refused = refusalOf(host, source, answer.status, `the ${scope} scope`)
+  const refused = statusFailure(host, source, answer.status, `the ${scope} scope`)
   if (refused !== null) {
     throw refused
   }
@@ -62,7 +62,7 @@ export const GLAB_VARIABLES = ['GITLAB_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOK
 export type GlabVariables = Partial<Record<(typeof GLAB_VARIABLES)[number], string>>
 
 /** A value with its spaces trimmed, or null when there is nothing left. */
-export const present = (value: string | undefined): string | null => (value !== undefined && value.trim() !== '' ? value.trim() : null)
+export const trimmedOrNull = (value: string | undefined): string | null => (value !== undefined && value.trim() !== '' ? value.trim() : null)
 
 /**
  * The token glab would send from its environment, for the host glab would talk to: `GITLAB_HOST` (or `GL_HOST`), else the
@@ -74,5 +74,5 @@ export function environmentToken(variables: GlabVariables, host: string, firstHo
   if ((named === undefined ? firstHost : bareHost(named)) !== host) {
     return null
   }
-  return [variables.GITLAB_TOKEN, variables.GITLAB_ACCESS_TOKEN, variables.OAUTH_TOKEN].map(present).find(value => value !== null) ?? null
+  return [variables.GITLAB_TOKEN, variables.GITLAB_ACCESS_TOKEN, variables.OAUTH_TOKEN].map(trimmedOrNull).find(value => value !== null) ?? null
 }

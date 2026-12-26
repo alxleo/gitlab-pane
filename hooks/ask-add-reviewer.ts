@@ -26,7 +26,7 @@ export const ADD_REVIEWER_ASK = { documents: { AddReviewer: ADD_REVIEWER }, writ
 /** Adds `username` to the MR's reviewers, keeping those it has. */
 export const addReviewerWrite = (path: string, iid: number, username: string): Request<AddReviewerMutation> => ({
   operation: 'AddReviewer',
-  query: ADD_REVIEWER,
+  query: ADD_REVIEWER_ASK.documents.AddReviewer,
   variables: { path, iid: String(iid), username } satisfies AddReviewerMutationVariables,
 })
 

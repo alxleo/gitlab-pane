@@ -34,7 +34,7 @@ export const LANDED_ASK = { documents: { Landed: LANDED }, complexity: { Landed:
 /** The newest pipeline of the commit `sha` on the branch `ref`, where a merge put it (`COMPLEXITY.Landed`); one MR's, as `Pinned` is. */
 export const landedQuery = (path: string, sha: string, ref: string): Request<LandedQuery> => ({
   operation: 'Landed',
-  query: LANDED,
+  query: LANDED_ASK.documents.Landed,
   variables: { path, sha, ref } satisfies LandedQueryVariables,
 })
 

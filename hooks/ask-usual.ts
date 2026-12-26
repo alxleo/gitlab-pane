@@ -21,7 +21,7 @@ export const USUAL_ASK = { documents: { Usual: USUAL }, complexity: { Usual: 8 }
 /** The recent successful MR pipelines of a project, for how long one usually runs: cheap (`COMPLEXITY.Usual`), so one query each. */
 export const usualQuery = (path: string): Request<UsualQuery> => ({
   operation: 'Usual',
-  query: USUAL,
+  query: USUAL_ASK.documents.Usual,
   variables: { path } satisfies UsualQueryVariables,
 })
 

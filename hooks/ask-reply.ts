@@ -1,4 +1,4 @@
-// The reply under a thread: one of the two documents that change anything in GitLab, posted as the token's owner once the
+// The reply under a thread: one of the documents that change anything in GitLab, posted as the token's owner once the
 // person has confirmed it.
 import type { ReplyMutation, ReplyMutationVariables } from './gitlab.generated'
 import type { RawResponse, Request } from './gitlab-request'
@@ -26,9 +26,9 @@ export type ReplyOperations = {
 export const REPLY_ASK = { documents: { Reply: REPLY }, writes: ['Reply'] } as const
 
 /** A reply under the thread `thread` of the MR `mr` (both GitLab's global IDs), as the person confirmed it. */
-export const replyMutation = (mr: string, thread: string, body: string): Request<ReplyMutation> => ({
+export const replyWrite = (mr: string, thread: string, body: string): Request<ReplyMutation> => ({
   operation: 'Reply',
-  query: REPLY,
+  query: REPLY_ASK.documents.Reply,
   variables: { mr, thread, body } satisfies ReplyMutationVariables,
 })
 
@@ -44,7 +44,7 @@ const oneLine = (words: readonly string[]): string => words.map(word => word.rep
  * says what a read-only token gets without claiming that is the cause; the payload's own errors say why GitLab
  * kept no note; a reply of quick actions alone runs them and keeps none. Null when GitLab kept it.
  */
-export function postedOf(host: string, response: RawResponse<ReplyMutation>): Refusal | null {
+export function replyRefusal(host: string, response: RawResponse<ReplyMutation>): Refusal | null {
   const made = response.data?.createNote ?? null
   if (made === null) {
     const errors = (response.errors ?? []).map(error => error.message)

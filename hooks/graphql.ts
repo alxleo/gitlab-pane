@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { Failure, messageOf } from './failure'
-import { isWorthAnotherTry, readAnswer, refusalOf } from './gitlab-answer'
+import { isWorthAnotherTry, readAnswer, statusFailure } from './gitlab-answer'
 import type { Answer } from './gitlab-answer'
 import { missingFeatures } from './gitlab-features'
 import { isWrite } from './gitlab-operations'
@@ -105,7 +105,7 @@ export async function askRest($: EngineInterface, host: string, path: string, in
   if (answer.status === 401) {
     forgetFound()
   }
-  const refused = refusalOf(host, source, answer.status, init.needs)
+  const refused = statusFailure(host, source, answer.status, init.needs)
   if (refused !== null) {
     throw refused
   }

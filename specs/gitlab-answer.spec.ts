@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import fc from 'fast-check'
 
 import { Failure } from '../hooks/failure'
-import { environmentToken, isWorthAnotherTry, readAnswer, refusalOf } from '../hooks/gitlab-answer'
+import { environmentToken, isWorthAnotherTry, readAnswer, statusFailure } from '../hooks/gitlab-answer'
 import type { Answer } from '../hooks/gitlab-answer'
 
 const HOST = 'gitlab.example.com'
@@ -41,8 +41,8 @@ test('a partial answer is kept: the data beside the errors', () => {
 
 test('a rejected token says which one was rejected and never the token, and a refused one names the scope it lacks', () => {
   expect(failureOf({ status: 401, text: '{}' })?.message).toBe(`${HOST} rejected the token from glab (HTTP 401)`)
-  expect(refusalOf(HOST, 'the environment', 403, 'the api scope')?.message).toBe(`${HOST} refused the token from the environment (HTTP 403): it needs the api scope`)
-  expect(refusalOf(HOST, 'glab', 202, 'the api scope')).toBeNull()
+  expect(statusFailure(HOST, 'the environment', 403, 'the api scope')?.message).toBe(`${HOST} refused the token from the environment (HTTP 403): it needs the api scope`)
+  expect(statusFailure(HOST, 'glab', 202, 'the api scope')).toBeNull()
 })
 
 test('an error page in JSON with neither data nor errors is a failure that quotes its message', () => {
