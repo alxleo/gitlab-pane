@@ -58,6 +58,7 @@ import { parseArgs } from 'node:util'
 
 import { COMPLEXITY, COMPLEXITY_SHARE, DOCUMENTS, WRITES } from '../hooks/gitlab-operations.ts'
 import { isRecord, isSome, parseJson } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 import { formatted } from './format.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -119,8 +120,6 @@ type Finding = { readonly query: string; readonly problem: string; readonly fail
 type Queries = Readonly<Record<string, string>>
 
 const relativeToRoot = (file: string): string => relative(ROOT, file)
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 // ---- the schema ---------------------------------------------------------------------------------------------------------
 
@@ -646,7 +645,7 @@ async function types(checking: boolean): Promise<number> {
     try {
       scored(text)
     } catch (error) {
-      console.log(`✗ ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      console.log(`✗ ${name}: ${messageOf(error)}`)
       return 1
     }
   }

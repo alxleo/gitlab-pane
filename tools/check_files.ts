@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { parseAllDocuments } from 'yaml'
 
 import { parseJson } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 import { directivesIn, SCRIPT } from './directives.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -23,8 +24,6 @@ const LARGE = 500 * 1024
 const MARKER = /^(<{7}|>{7})( |$)/mu
 // Written in two parts so that this file does not hold a key's header itself.
 const PRIVATE_KEY = new RegExp(`-----BEGIN (?:[A-Z]+ )?PRIVATE ${'KEY'}(?: BLOCK)?-----`, 'u')
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 function files(): string[] {
   const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })

@@ -35,6 +35,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 
 import { field, isRecord, parseJson, records, text } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 
 /** The desktop apps that draw a mod's pane, tried in this order when `--app` is not given. */
 const CLAUDE_APPS = ['Claude', 'Claude Work']
@@ -366,7 +367,6 @@ function run(argv) {
 }`
 
 const num = (value: unknown): number => (typeof value === 'number' ? value : Number.NaN)
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const box = (each: Record<string, unknown>): Word => ({ text: text(each['text']), x: num(each['x']), y: num(each['y']), w: num(each['w']), h: num(each['h']) })
 
 /** How long a program the shot runs may take before it is stopped. */

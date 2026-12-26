@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { readHosts } from './data'
 import { dataOf } from './decode'
 import { isEqual } from './equal'
-import { Failure, kindOf, messageOf } from './failure'
+import { asFailure, Failure, messageOf } from './failure'
 import { clear, quietly, record, reported } from './failures'
 import { ask } from './graphql'
 import { inboxBriefQuery, readBrief } from './ask-inbox-brief'
@@ -318,7 +318,7 @@ async function briefOf($: EngineInterface, target: Wanted): Promise<Brief | null
         return found
       }
     } catch (error) {
-      failures.push(new Failure(kindOf(error), messageOf(error)))
+      failures.push(asFailure(error))
     }
   }
   const [first] = failures

@@ -2,6 +2,7 @@ import type { Register } from 'claude-code'
 
 import { readHosts, readPoll, startData } from './data'
 import { field, isFilled, text } from './decode'
+import { messageOf } from './failure'
 import { forgetProblems, problems, quietly, reported } from './failures'
 import { drawn, forgetFound, forgetProbed } from './in-flight'
 import { rememberLogs } from './job-failures'
@@ -106,7 +107,7 @@ export const register: Register = (on, options) => {
       quietly($, openPane($))
       return answer(result)
     } catch (error) {
-      return { deny: error instanceof Error ? error.message : String(error) }
+      return { deny: messageOf(error) }
     }
   })
 
@@ -184,7 +185,7 @@ export const register: Register = (on, options) => {
       health.last = `drew ${JSON.stringify(tree).length} characters on ${e.surface}`
       return tree
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = messageOf(error)
       health.last = `threw on ${e.surface}: ${message}`
       const { Text } = $.ui.resolve(e)
       return <Text color="error">{`The GitLab pane failed to draw: ${message}`}</Text>

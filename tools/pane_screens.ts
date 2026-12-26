@@ -29,6 +29,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { parseJson } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 import { CHATGPT_PANEL as chatgptPanel, photographPanel } from './chatgpt_screens.ts'
 import { decodeScene, pageHtml, strings, type Scene } from './pane_html.ts'
 import { checkLetters, pictureName, ScreensError, THEMES, withThemes, type Theme } from './photograph.ts'
@@ -40,8 +41,6 @@ const SCREENS = join(import.meta.dirname, 'screens')
 const SHOTS = join(ROOT, 'docs', 'screens')
 const MARKER = 'PANE-SCENE '
 const LISTED = 'PANE-SCENES '
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 // ---- the scenes, from the engine ----------------------------------------------------------------------------------------
 

@@ -4,9 +4,9 @@
 // ChatGPT plugin's panel.
 import { chromium, type BrowserContext, type Frame, type Page } from 'playwright'
 
-export class ScreensError extends Error {}
+import { messageOf } from '../hooks/failure.ts'
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export class ScreensError extends Error {}
 
 /** The desktop app's two themes; every picture is taken in each, as the app draws in either. */
 export const THEMES = ['light', 'dark'] as const

@@ -4,6 +4,7 @@
 // something a session draws changed. This file decides and checks; shared.ts reads and writes the store.
 import { isRecord } from './decode'
 import { isEqual } from './equal'
+import { isFailureKind } from './failure'
 import { hostStatuses } from './hosts'
 import type { HostRead } from './hosts'
 import { tailOf } from './job-tail'
@@ -216,8 +217,6 @@ export function readPinsRecord(value: unknown): PinsRecord | null {
   return { session: value.session, at: value.at, pins: value.pins }
 }
 
-const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string')
-
 /** The failures a stored value holds; whatever is not an entry is left out. */
 function sharedFailures(value: Record<string, unknown>): Snapshot['failures'] {
   return Object.fromEntries(
@@ -225,25 +224,12 @@ function sharedFailures(value: Record<string, unknown>): Snapshot['failures'] {
       pipeline,
       Object.fromEntries(
         Object.entries(isRecord(jobs) ? jobs : {}).flatMap(([job, one]): [string, SharedFailure][] =>
-          isRecord(one) && (one.reason === null || typeof one.reason === 'string') && isStringList(one.tail) ? [[job, { reason: one.reason, tail: one.tail }]] : []
+          isRecord(one) && (one.reason === null || typeof one.reason === 'string') && isStrings(one.tail) ? [[job, { reason: one.reason, tail: one.tail }]] : []
         )
       ),
     ])
   )
 }
-
-const FAILURE_KINDS: Record<FailureKind, true> = {
-  'not-installed': true,
-  'no-token': true,
-  unauthorized: true,
-  network: true,
-  timeout: true,
-  'bad-answer': true,
-  server: true,
-  failed: true,
-  unknown: true,
-}
-const isFailureKind = (kind: unknown): kind is FailureKind => typeof kind === 'string' && Object.hasOwn(FAILURE_KINDS, kind)
 
 /** The problems a stored value holds; whatever is not one is left out. */
 function sharedProblems(value: Record<string, unknown>): Snapshot['problems'] {

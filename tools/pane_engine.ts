@@ -17,6 +17,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import { isRecord, parseJson, text } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 import { pinnedClaude } from './pins.ts'
 
 export const PANE_ID = 'gitlab-pane'
@@ -39,7 +40,6 @@ export type Keyed = { readonly plugin: string; readonly key: string; readonly to
 /** How tall a drawing is in rows, and where its pressable elements sit. */
 export type Measured = { readonly rows: number; readonly keyed: readonly Keyed[] }
 
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0)
 export const record = (value: unknown): Json => (isRecord(value) ? value : {})
 const rowsOf = (length: number): number => Math.max(1, Math.ceil(length / WIDTH))
