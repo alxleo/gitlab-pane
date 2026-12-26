@@ -34,3 +34,8 @@ test('each MR with merge checks is read with its checks and what GitLab says of 
     merging: { head: '', isRebasing: false, isAutoMerging: true, canMerge: true, canPush: false },
   })
 })
+
+test('an answer of errors alone is the server failing, not a list with no verdicts', () => {
+  const answer = { data: null, errors: [{ message: 'Timeout on validation of query' }] }
+  expect(() => readMergeStatus(HOST, answer)).toThrow(expect.objectContaining({ kind: 'server', message: 'Timeout on validation of query' }))
+})

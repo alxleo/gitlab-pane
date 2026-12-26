@@ -14,7 +14,7 @@ import type { Answer, Source } from '../hooks/gitlab-answer.ts'
 import { missingFeatures } from '../hooks/gitlab-features.ts'
 import { isWrite } from '../hooks/gitlab-operations.ts'
 import type { RawResponse, Request } from '../hooks/gitlab-request.ts'
-import type { AuthoredPlainQuery, AuthoredQuery, MergeStatusQuery } from '../hooks/gitlab.generated.ts'
+import type { AuthoredPlainQuery, AuthoredQuery } from '../hooks/gitlab.generated.ts'
 import { redact } from '../hooks/hosts.ts'
 import { mergeReads } from '../hooks/incremental.ts'
 import { lines } from '../hooks/model-text.ts'
@@ -139,7 +139,14 @@ export async function openMrs(gitlab: GitLab): Promise<MrCard[]> {
     authored = await gitlab.graphql(authoredQuery(features, { kind: 'open' }))
   }
   const asked = mergeStatusQuery(features)
-  const status = asked === null ? null : await gitlab.graphql(asked).catch(() => null)
+  // An answer of errors alone throws in the reading, so that is inside the catch too.
+  const judged =
+    asked === null
+      ? null
+      : await gitlab
+          .graphql(asked)
+          .then(answer => readMergeStatus(gitlab.host, answer))
+          .catch(() => null)
   // The list leaves out the jobs; an MR whose row draws from them is read again on its own, as `read-gitlab.ts` does.
   const withoutJobs = new Set<string>()
   const singles = await Promise.all(
@@ -156,19 +163,19 @@ export async function openMrs(gitlab: GitLab): Promise<MrCard[]> {
         )
     )
   )
-  return cardsFrom(gitlab.host, authored, status, singles.flat(), withoutJobs)
+  return cardsFrom(gitlab.host, authored, judged, singles.flat(), withoutJobs)
 }
 
-/** GitLab's answers as cards with their verdicts: a failed verdict read leaves every card without one, as in the mod. */
+/** GitLab's answers as cards with their verdicts: a failed verdict read (`null`) leaves every card without one, as in the mod. */
 function cardsFrom(
   host: string,
   authored: RawResponse<AuthoredQuery | AuthoredPlainQuery>,
-  status: RawResponse<MergeStatusQuery> | null,
+  judged: ReadonlyMap<string, GitLabVerdict> | null,
   singles: readonly MrCard[] = [],
   withoutJobs: ReadonlySet<string> = new Set()
 ): MrCard[] {
   const verdicts: Map<string, GitLabVerdict> | null =
-    status === null ? null : new Map([...readMergeStatus(host, status)].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]))
+    judged === null ? null : new Map([...judged].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]))
   const fetched = listedMrs(authored).map(raw => slimCard(toCard(host, raw)))
   return mergeReads({ scope: 'open', base: [], fetched, singles, pinned: new Set(), verdicts, withoutJobs })
 }

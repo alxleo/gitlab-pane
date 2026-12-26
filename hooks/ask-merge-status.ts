@@ -1,5 +1,6 @@
 // GitLab's own merge checks of the user's open MRs, and what it says of merging each: asked beside the list, never inside it.
 import type { MergeStatusQuery } from './gitlab.generated'
+import { dataOf } from './decode'
 import type { RawResponse, Request } from './gitlab-request'
 import { checkStatusOf } from './gitlab-status'
 import { cardKey } from './hosts'
@@ -37,7 +38,7 @@ export type GitLabVerdict = { checks: MergeStatus; merging: Merging }
 
 /** Each MR's merge checks by card key; an MR missing from the answer, or sent with no checks, has none. */
 export function readMergeStatus(host: string, response: RawResponse<MergeStatusQuery>): Map<string, GitLabVerdict> {
-  const nodes = response.data?.currentUser?.authoredMergeRequests?.nodes ?? []
+  const nodes = dataOf(response).currentUser?.authoredMergeRequests?.nodes ?? []
   return new Map(
     nodes.flatMap(node => {
       if (node === null) {
