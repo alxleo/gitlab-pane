@@ -60,11 +60,11 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 - gitleaks, actionlint and zizmor are not Node tools: CI runs them; `npm run scan` runs those installed.
 - Formatting is Biome's (`biome.jsonc`, formatter only): never hand-format, run `npm run format`. oxlint sets no formatting rule; keep it that way, so the two cannot disagree. A tool that generates a file formats its output through `tools/format.ts`.
 - On editing a core file, `.claude/settings.json` runs the core's `tsc`, `oxlint` and `biome format`: read what it says.
-- `npm run rig` runs the mod against the real GitLab, and `--press` presses for real: a merge pressed twice there is a merge. `npm test` runs on fakes.
+- `npm run rig` runs the mod itself against the real GitLab: whatever a press, or the mod by itself, would do in a session, it does there. `npm test` runs on fakes.
 
 ## Before you commit
 
-- Run `npm run check` and `npm test`; CI runs the same, plus the release publisher's own test, and has gone red when a branch skipped one. On a pull request that changes only Markdown, CI skips the tests, and of `check:fast` runs only `docs -- check`.
+- Run `npm run check` and `npm test`; CI runs both and more ([where each check runs](../CONTRIBUTING.md#where-each-check-runs)), and has gone red when a branch skipped one.
 - Messages are conventional (`feat:`, `fix(jira):`, `docs:` …); commitlint checks them. Do not edit `CHANGELOG.md`: it holds the history up to 0.4.4, and later notes are on GitHub Releases.
 - Author and committer must be GitHub noreply addresses, so that no personal address is published (CI fails any other). Set git's `author.*` and `committer.*` apart, not `user.*`, so a rebase keeps both right. In an agent container, `author.*` is the human's noreply identity and `committer.*` is `Claude <noreply@anthropic.com>`.
 

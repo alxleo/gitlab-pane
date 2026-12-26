@@ -54,6 +54,7 @@ npm run check && npm test    # everything a commit and a push must pass
 | `npm test` | | | x | x | x, `claude plugin test .` on the newest Claude Code |
 | `claude plugin validate --strict` and `claude plugin test .` on the stable channel's Claude Code | | | | x | |
 | Release tree builds and validates | | | | x | x, and installs |
+| The release publisher's own test | | | | x | |
 | The tree's ChatGPT plugin installs in Codex and starts its server (`chatgpt/codex-check.ts`) | | | | x | |
 | `npm run panel` | | | | x, when the drawing changes | |
 | `screens -- render --verify --check` | | | | x, when the drawing changes | |
@@ -119,7 +120,7 @@ It compares elements, not pixels, so a row that only moved down stays faded. The
 
 ## Checking the pane in the desktop app
 
-The rig, the preview and the shot answer different questions. `npm run rig -- flow` stands in for the desktop: it asks a headless engine for drawings, presses and scrolls as the desktop would, and prints what came back. It runs anywhere, CI included, so reach for it first, for anything about what the mod draws or how it answers. It runs the mod against your real GitLab, and `--press` presses for real: a merge pressed twice there is a merge. Use `npm test`, which runs on fakes, when nothing must reach GitLab.
+The rig, the preview and the shot answer different questions. `npm run rig -- flow` stands in for the desktop: it asks a headless engine for drawings, presses and scrolls as the desktop would, and prints what came back. It runs anywhere, CI included, so reach for it first, for anything about what the mod draws or how it answers. It runs the mod itself against your real GitLab: whatever a press, or the mod by itself, would do in a session, it does there. Use `npm test`, which runs on fakes, when nothing must reach GitLab.
 
 `npm run preview` is the same engine drawn in a browser, so a branch can be looked at and used without loading it in the desktop app, whatever copy is installed there. In the Claude app, start `pane-preview` from `.claude/launch.json` in the browser pane; elsewhere, open http://127.0.0.1:4780. The page redraws whenever the engine does, and clicks, picks in a picker, typing, Enter and scrolling go back to the engine by element key. They reach GitLab as they would from the desktop app, so a merge pressed here is a merge. A second checkout needs `--port`; the page names the checkout and branch it shows.
 
