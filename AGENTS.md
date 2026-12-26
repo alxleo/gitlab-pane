@@ -78,14 +78,14 @@ Each of these was a bug here.
 - One `package.json` and one `package-lock.json`; the published tree leaves both out. Git hooks are written by `simple-git-hooks` from `package.json`; no script lives in the repository.
 - gitleaks, actionlint and zizmor are not Node tools: CI runs them; `npm run scan` runs those installed.
 - Formatting is Biome's (`biome.jsonc`, formatter only): never hand-format, run `npm run format`. oxlint sets no formatting rule; keep it that way, so the two cannot disagree. A tool that generates a file formats its output through `tools/format.ts`.
-- On editing a core file, `.claude/settings.json` runs the core's `tsc`, `oxlint` and `biome format`: read what it says.
+- On editing a core file in Claude Code, `.claude/settings.json` runs the core's `tsc`, `oxlint` and `biome format`: read what it says.
 - `npm run rig` runs the mod itself against the real GitLab: whatever a press, or the mod by itself, would do in a session, it does there. `npm test` runs on fakes.
 
 ## Before you commit
 
 - Run `npm run check` and `npm test`; CI runs both and more ([where each check runs](CONTRIBUTING.md#where-each-check-runs)), and has gone red when a branch skipped one.
 - Messages are conventional (`feat:`, `fix(jira):`, `docs:` …); commitlint checks them. Do not edit `CHANGELOG.md`: it holds the history up to 0.4.4, and later notes are on GitHub Releases.
-- Author and committer must be GitHub noreply addresses, so that no personal address is published (CI fails any other). Set git's `author.*` and `committer.*` apart, not `user.*`, so a rebase keeps both right. In an agent container, `author.*` is the human's noreply identity and `committer.*` is `Claude <noreply@anthropic.com>`.
+- Author and committer must be GitHub noreply addresses, so that no personal address is published (CI fails any other). Set git's `author.*` and `committer.*` apart, not `user.*`, so a rebase keeps both right. For Claude in an agent container, `author.*` is the human's noreply identity and `committer.*` is `Claude <noreply@anthropic.com>`.
 
 ## Tests
 
