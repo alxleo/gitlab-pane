@@ -15,7 +15,7 @@
 //   - a module that loads imports a relative path the tree does not hold, or a package other than 'claude-code'
 //     (the mod cannot load npm packages)
 //   - a module that loads calls `import(…)`: the engine refuses dynamic import
-//   - a .ts or .tsx file under hooks/ is shipped and nothing loads it
+//   - a runtime .ts or .tsx file under hooks/ is shipped and nothing loads it
 //   - plugin.json names a `types` file the tree does not hold
 //   - the README links or shows a relative path (the tree holds no docs/ or CONTRIBUTING.md): links there are absolute
 //
@@ -377,12 +377,15 @@ function closure(tree: string): { readonly loaded: Set<string>; readonly problem
   return { loaded, problems }
 }
 
+// Claude validates type imports in the installed plugin. Declarations have no runtime module to load.
+export const runtimeHook = (name: string): boolean => !name.endsWith('.d.ts') && (name.endsWith('.ts') || name.endsWith('.tsx'))
+
 function verify(tree: string): string[] {
   const { loaded, problems } = closure(tree)
   const hooks = join(tree, 'hooks')
   const shipped = existsSync(hooks) ? readdirSync(hooks).toSorted() : []
   for (const name of shipped) {
-    if ((name.endsWith('.ts') || name.endsWith('.tsx')) && !loaded.has(join(hooks, name))) {
+    if (runtimeHook(name) && !loaded.has(join(hooks, name))) {
       problems.push(`hooks/${name} ships but nothing loads it: take it out of release-tree/files`)
     }
   }
