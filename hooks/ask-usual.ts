@@ -1,6 +1,6 @@
 // How long a project's MR pipelines usually run, from its recent successful ones.
 import type { UsualQuery, UsualQueryVariables } from './gitlab.generated'
-import { present } from './decode'
+import { dataOf, present } from './decode'
 import type { RawResponse, Request } from './gitlab-request'
 
 import type { Usual } from '../types'
@@ -27,7 +27,7 @@ export const usualQuery = (path: string): Request<UsualQuery> => ({
 
 /** GitLab's `duration` counts only the time jobs ran, so a manual gate left waiting does not stretch it. */
 export function readUsual(response: RawResponse<UsualQuery>): Usual | null {
-  const seconds = present(response.data?.project?.pipelines?.nodes)
+  const seconds = present(dataOf(response).project?.pipelines?.nodes)
     .map(pipeline => pipeline.duration)
     .filter((value): value is number => typeof value === 'number')
     .toSorted((a, b) => a - b)

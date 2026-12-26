@@ -13,3 +13,8 @@ test('the usual run time is the middle half of recent successful MR pipelines, p
   expect(readUsual(pipelines(durations))).toEqual({ low: 660, high: 900 })
   expect(readUsual(pipelines([60]))).toBeNull()
 })
+
+test('an answer of errors alone is the server failing, not a project with no run times', () => {
+  const answer = { data: null, errors: [{ message: 'Timeout on validation of query' }] }
+  expect(() => readUsual(answer)).toThrow(expect.objectContaining({ kind: 'server', message: 'Timeout on validation of query' }))
+})

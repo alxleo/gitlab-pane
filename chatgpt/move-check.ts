@@ -8,7 +8,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 
 import { Failure } from '../hooks/failure.ts'
+import type { RawResponse, Request } from '../hooks/gitlab-request.ts'
 import type { RowModel } from '../hooks/pane-model.ts'
+import { undefinedField } from '../tests/gitlab_fake.ts'
 import { fakeGitLab } from './fake.ts'
 import { connect, openMrs } from './read.ts'
 import { panelHtml } from './panel-build.ts'
@@ -72,8 +74,21 @@ try {
   assert.equal(failure.message, 'gitlab.example.com answered HTTP 502')
   assert.equal(sent, 2, 'a read is sent once more after a 502')
 
+  // A host too old for merge checks answers that question with errors alone: every MR is still listed, none with a verdict.
+  const older = fakeGitLab()
+  const unchecked = await openMrs({
+    ...older,
+    graphql: async <Data>(request: Request<Data>): Promise<RawResponse<Data>> =>
+      request.operation === 'MergeStatus' ? undefinedField('MergeRequest', 'mergeabilityChecks') : older.graphql(request),
+  })
+  assert.equal(unchecked.length, listed.length, 'every open MR is still listed')
+  assert.ok(
+    unchecked.every(card => card.mergeStatus === null && card.merging === null),
+    'none has a verdict'
+  )
+
   console.log(
-    `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing`
+    `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing; a host with no merge checks still lists its MRs`
   )
 } finally {
   await client.close()

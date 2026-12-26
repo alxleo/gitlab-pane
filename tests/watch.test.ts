@@ -664,6 +664,8 @@ test(
     const answer = await gitlabCommand($)
     expect(answer.text).toContain('gitlab: git.empty.example: no GitLab token for git.empty.example')
     expect(answer.text).toContain('gitlab.com fresh, git.corp.com fresh, git.empty.example stale')
+    // A host too old for merge checks is asked without them: that is no problem to report.
+    expect(answer.text).not.toContain('merge status')
     expect(JSON.stringify(answer)).not.toContain('corp-token')
     await ui.unmount()
   }
@@ -1099,6 +1101,28 @@ test('a project with too few pipelines to say how long one usually runs is asked
   expect(asked('Usual')).toBe(1)
   await clock.advance(60_000)
   expect(asked('Usual')).toBe(2)
+  await ui.unmount()
+})
+
+test('pipeline times and merge verdicts GitLab answers with errors alone are said in /gitlab, and the MR is still listed', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const fake: Fake = { mrs: [rawMr(12, { headPipeline: pipe('RUNNING') })], isDown: false }
+  const refused = () => ({ errors: [{ message: 'Timeout on validation of query' }] })
+  const answers = answersFor(
+    () => fake.mrs,
+    () => [],
+    [],
+    () => ({})
+  )
+  engine(on, fake, {}, { [HOST]: { answers: { ...answers, MergeStatus: refused, Usual: refused }, accepts: TOKEN } })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const said = (await gitlabCommand($)).text
+  expect(said).toContain('gitlab: merge status: Timeout on validation of query')
+  expect(said).toContain(`usual: ${HOST}/g/p: Timeout on validation of query`)
+  expect((await ui.findAll({ type: 'Button' })).filter(keyed('open-12-'))).toHaveLength(1)
   await ui.unmount()
 })
 
