@@ -90,7 +90,7 @@ jobs:
       - if: steps.markdown-scope.outputs.markdown_only != '1'
         run: npm test
       - if: steps.markdown-scope.outputs.markdown_only != '1'
-        run: bash tools/publish_release.test.sh
+        run: node --import ./tools/resolve_ts.ts tools/publish_release_check.ts
       - if: steps.markdown-scope.outputs.markdown_only != '1'
         name: The release tree builds, validates and loads only what it holds
         run: |
@@ -170,6 +170,6 @@ jobs:
           node-version: 26
       - run: npm ci --ignore-scripts
       - run: npm rebuild @anthropic-ai/claude-code
-      - run: bash tools/publish_release.sh
+      - run: node --import ./tools/resolve_ts.ts tools/publish_release.ts
         env:
           GITHUB_TOKEN: ${{ github.token }}

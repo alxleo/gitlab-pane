@@ -1,6 +1,6 @@
 import semanticRelease from 'semantic-release'
 
-// The two Git tags and the marketplace branch are published together by publish_release.sh.
+// The two Git tags and the marketplace branch are published together by publish_release.ts.
 // Semantic Release computes the version without writing any refs.
 const release = await semanticRelease(
   {
