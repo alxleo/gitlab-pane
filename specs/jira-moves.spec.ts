@@ -195,8 +195,9 @@ test('a status with no step leaves the move to the next status, and each end tha
 
 test('a refusal too long for the toast is cut between characters, never through an emoji', () => {
   const move = { ...step(), from: 'Backlog' }
-  const message = `${'x'.repeat(119)}🚀 and more`
-  expect(endOf(move, 'In Review', { kind: 'refused', message }, NOW)?.toast).toBe(`ABC-1 was not moved to In Review or Code Review: ${'x'.repeat(119)}…`)
+  // The emoji is units 118 and 119: with the ellipsis it does not fit, and a cut at 119 units would halve it.
+  const message = `${'x'.repeat(118)}🚀 and more`
+  expect(endOf(move, 'In Review', { kind: 'refused', message }, NOW)?.toast).toBe(`ABC-1 was not moved to In Review or Code Review: ${'x'.repeat(118)}…`)
 })
 
 test('after the moves the tickets show their new status, and a pass is clear only when no step, this pass’s or an earlier one’s, waits to be tried again', () => {
