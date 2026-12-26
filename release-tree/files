@@ -116,6 +116,7 @@ hooks/ask-inbox-brief.ts
 hooks/ask-inbox-follow.ts
 hooks/ask-inbox-queue.ts
 hooks/ask-inbox-todos.ts
+hooks/ask-job-trace.ts
 hooks/ask-landed.ts
 hooks/ask-merge.ts
 hooks/ask-merge-status.ts
