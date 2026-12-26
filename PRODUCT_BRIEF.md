@@ -130,9 +130,7 @@ Open decisions: how new feedback joins already-running work; whether recording a
 
 ## References and prototype limits
 
-- [Workflow discussion Page](https://chatgpt.com/space/page_5c457d4f45648191a5a32db1a261f7df)
-- [Visual constraints research Page](https://chatgpt.com/space/page_5708912d6bf08191afe16fd42821f958) — exploratory; its graphical direction was rejected. This repository brief supersedes it where they differ.
-- [Penpot file, page 09](https://penpot.lab.codexforge.net/#/workspace?team-id=dc467cd2-3aac-807e-8008-bc6582007f75&file-id=86e0d0b7-c5a0-81c2-8008-e533f30f7f23&page-id=8fa1ada2-ab88-804b-8008-e6197d1769b4&wasm=false)
+The workflow discussion, the visual constraints research and the Penpot file with page 09 are kept in private workspaces and are not linked from this repository. The visual constraints research was exploratory and its graphical direction was rejected; this brief supersedes it where they differ.
 
 Page 09 uses mock data and a fixed reply. Its Maya flow demonstrated read/unread, one-click queued delegation, a simulated Checkout session return, and reply preservation. It did not perform real dispatch, replies or GitLab operations.
 
