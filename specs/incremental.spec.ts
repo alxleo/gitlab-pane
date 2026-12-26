@@ -1,153 +1,12 @@
 import { expect, test } from 'vitest'
 import fc from 'fast-check'
 
-import { NOW, HOST, heavyMr, job, listed, pipe, project, rawMr, stage } from '../tests/fixtures'
-import { parseJson } from '../hooks/decode'
-import { failedCount, threadCount } from '../hooks/format'
-import { cardFacts } from '../hooks/row-facts'
-import { toCard } from '../hooks/mr-card'
 import type { GitLabVerdict } from '../hooks/ask-merge-status'
 import { cursorAfter, FULL_EVERY_MS, mergeReads, movingRows, OVERLAP_MS, scopeFor } from '../hooks/incremental'
-import { slimCard, withDetail } from '../hooks/slim'
-import {
-  FOOTER_MS,
-  isAlive,
-  isMoving,
-  isPublished,
-  MOVING_EVERY_MS,
-  nextSnapshot,
-  PINS_BEAT_MS,
-  PINS_EXPIRY_MS,
-  pollEvery,
-  QUIET_EVERY_MS,
-  readPinsRecord,
-  readSnapshot,
-  unionPins,
-} from '../hooks/snapshot'
-import type { ReadResult } from '../hooks/snapshot'
-import { pinnedQuery } from '../hooks/ask-pinned'
-import { pinKey } from '../hooks/mr-url'
-
-import type { Merging, MrCard, Pinned } from '../types'
-
-const pin = (iid: number, origin?: 'raised' | 'watched'): Pinned => ({
-  url: `https://gitlab.com/g/p/-/merge_requests/${iid}`,
-  host: HOST,
-  path: 'g/p',
-  iid,
-  ...(origin !== undefined ? { origin } : {}),
-})
-
-const heavy = (iid: number): MrCard => toCard(HOST, heavyMr(iid))
-
-/** The most characters the snapshot of fifty such MRs may take: about a sixth of the store. */
-const SNAPSHOT_BUDGET = 270_000
-
-const read = (rows: MrCard[], over: Partial<ReadResult> = {}): ReadResult => ({
-  rows,
-  outcomes: [{ host: HOST, error: null }],
-  error: null,
-  kept: 0,
-  cursors: {},
-  pinned: [],
-  extras: [],
-  failures: {},
-  problems: {},
-  ...over,
-})
-
-test('fifty heavy MRs share a snapshot well under the store, and a slim card says what a full one does on a row', () => {
-  const full = Array.from({ length: 50 }, (_, i) => heavy(2000 + i))
-  const slim = full.map(slimCard)
-  const snapshot = nextSnapshot(null, read(slim), 'a', NOW)
-  // The store is one file of 4 MiB every session rewrites whole; the same cards whole would take most of it.
-  const size = JSON.stringify(snapshot).length
-  expect(size).toBeLessThan(SNAPSHOT_BUDGET)
-  expect(JSON.stringify(full).length).toBeGreaterThan(size * 5)
-  expect(readSnapshot(parseJson(JSON.stringify(snapshot)))).toEqual(snapshot)
-  // What a row, the comment it quotes and a wake say is the same from the slim card.
-  const [one] = full
-  const [shared] = slim
-  if (one === undefined || shared === undefined) {
-    throw new Error('no card')
-  }
-  expect(cardFacts(shared, {})).toEqual(cardFacts(one, {}))
-  // The first threads stay, and the rest are counted: the row says the same of how many there are.
-  expect(threadCount(shared)).toBe(threadCount(one))
-  if (shared.pipeline === undefined || one.pipeline === undefined) {
-    throw new Error('no pipeline')
-  }
-  expect(failedCount(shared.pipeline)).toBe(failedCount(one.pipeline))
-})
-
-test('the MR read whole has its description and threads put back, unless the shared card is newer than that read', () => {
-  const whole = heavy(1)
-  const shared = slimCard(whole)
-  expect(shared.description).toBe('')
-  expect(withDetail(shared, whole).description).toBe(whole.description)
-  expect(withDetail(shared, whole).openThreads).toEqual(whole.openThreads)
-  expect(withDetail(shared, whole).people.map(person => person.notes)).toEqual(whole.people.map(person => person.notes))
-  // The MR changed after its words were read: the shared card says what the read cannot.
-  expect(withDetail(shared, { ...whole, updatedAt: '2026-10-22T00:00:00Z' })).toBe(shared)
-  // Read whole after it changed (a reply just posted from the page), ahead of the shared card: the newer words are drawn.
-  const newer = { ...whole, updatedAt: '2026-10-24T00:00:00Z', openThreads: whole.openThreads.slice(0, 1) }
-  expect(withDetail(shared, newer).openThreads).toEqual(newer.openThreads)
-  // Why its page could not offer replies comes with the read that found it.
-  expect(withDetail(shared, { ...whole, repliesOff: 'gitlab.com answered HTTP 400' }).repliesOff).toBe('gitlab.com answered HTTP 400')
-  expect(withDetail(shared, whole).repliesOff).toBeUndefined()
-  expect(withDetail(shared, undefined)).toBe(shared)
-})
-
-test('a snapshot changes its version only when something a session draws changed, or the footer is five minutes old', () => {
-  const rows = [slimCard(heavy(1))]
-  const first = nextSnapshot(null, read(rows), 'a', NOW)
-  const quiet = nextSnapshot(first, read(rows, { cursors: { [HOST]: { after: 'x', fullAt: NOW } } }), 'b', NOW + 60_000)
-  expect(quiet.version).toBe(first.version)
-  expect([quiet.fetchedAt, quiet.attemptedAt, quiet.by]).toEqual([first.fetchedAt, NOW + 60_000, 'b'])
-  const changed = nextSnapshot(quiet, read(rows.map(row => ({ ...row, title: 'other' }))), 'a', NOW + 120_000)
-  expect(changed.version).not.toBe(first.version)
-  const failed = nextSnapshot(quiet, read(rows, { outcomes: [{ host: HOST, error: 'down' }], error: 'down' }), 'a', NOW + 120_000)
-  expect([failed.version === first.version, failed.fetchedAt, failed.hosts[HOST]]).toEqual([false, first.fetchedAt, { fetchedAt: first.fetchedAt, error: 'down' }])
-  expect(nextSnapshot(first, read(rows), 'a', NOW + FOOTER_MS).version).not.toBe(first.version)
-  expect(readSnapshot({ ...first, format: 0 })).toBeNull()
-  expect(readSnapshot({ ...first, rows: [{ key: 'x' }] })).toBeNull()
-  expect(readSnapshot(null)).toBeNull()
-})
-
-test("every session's pins are published under its key, kept while it beats and dropped when it goes silent", () => {
-  const record = { session: 'b', at: NOW, pins: [pin(2, 'watched'), pin(1)] }
-  expect(readPinsRecord(parseJson(JSON.stringify(record)))).toEqual(record)
-  expect(readPinsRecord({ ...record, pins: [{ url: 1 }] })).toBeNull()
-  expect(unionPins([pin(1, 'raised')], [record], NOW + 1_000).map(pinKey)).toEqual(['gitlab.com/g/p!1', 'gitlab.com/g/p!2'])
-  expect(unionPins([pin(1)], [record], NOW + PINS_EXPIRY_MS).map(pinKey)).toEqual(['gitlab.com/g/p!1'])
-  // One session raised an MR that another only watches: the union has it raised, whichever session is asked.
-  const raisedElsewhere = { session: 'a', at: NOW, pins: [pin(5, 'raised')] }
-  expect(unionPins([pin(5, 'watched')], [raisedElsewhere], NOW).map(one => one.origin)).toEqual(['raised'])
-  expect(unionPins([pin(5, 'raised')], [{ ...raisedElsewhere, pins: [pin(5, 'watched')] }], NOW).map(one => one.origin)).toEqual(['raised'])
-  expect(unionPins([pin(5, 'watched')], [{ ...raisedElsewhere, pins: [pin(5, 'watched')] }], NOW).map(one => one.origin)).toEqual(['watched'])
-  expect(isAlive(record, NOW + PINS_EXPIRY_MS - 1)).toBe(true)
-  expect(isAlive({ ...record, at: NOW + PINS_EXPIRY_MS }, NOW)).toBe(false)
-  expect(isPublished(record, record.pins, NOW + PINS_BEAT_MS - 1)).toBe(true)
-  expect(isPublished(record, record.pins, NOW + PINS_BEAT_MS)).toBe(false)
-  expect(isPublished(record, [pin(3)], NOW)).toBe(false)
-  expect(isPublished(null, [], NOW)).toBe(false)
-  expect(PINS_EXPIRY_MS).toBeGreaterThanOrEqual(3 * PINS_BEAT_MS)
-})
-
-test('the leader reads faster while a pinned pipeline runs and backs off after failures', () => {
-  const running = toCard(HOST, rawMr(1, { headPipeline: pipe('RUNNING') }))
-  const settled = toCard(HOST, rawMr(2, { headPipeline: pipe('SUCCESS') }))
-  expect(isMoving([running, settled], [pin(1)])).toBe(true)
-  expect(isMoving([running, settled], [pin(2)])).toBe(false)
-  expect(isMoving([running], [])).toBe(false)
-  expect([pollEvery(0, true), pollEvery(0, false), pollEvery(1, true), pollEvery(2, false), pollEvery(9, false)]).toEqual([
-    MOVING_EVERY_MS,
-    QUIET_EVERY_MS,
-    120_000,
-    240_000,
-    600_000,
-  ])
-})
+import { toCard } from '../hooks/mr-card'
+import { slimCard } from '../hooks/slim'
+import { NOW, HOST, job, listed, pipe, rawMr, stage } from '../tests/fixtures'
+import type { Merging, MrCard } from '../types'
 
 test('between whole reads a host is asked only for what changed since, and a whole read comes round every five minutes', () => {
   const cursor = cursorAfter({ kind: 'open' }, NOW, undefined)
@@ -240,19 +99,6 @@ test('an MR whose jobs could not be read keeps the jobs its row had of the same 
     withoutJobs: new Set(['gitlab.com/g/p!1']),
   })
   expect(restarted[0]?.pipeline?.failed).toEqual([])
-})
-
-test('a pinned MR is asked for by its path and number, one query each, and a project of its own host', () => {
-  expect(
-    pinnedQuery(
-      { ...pin(7), path: 'g/q' },
-      { hasMergeVerdict: true, hasReviewStates: true, hasTodoEntity: true, hasDiffLines: true, hasCommentFilter: true, hasSuggestedApprovers: true }
-    ).variables
-  ).toEqual({
-    path: 'g/q',
-    iid: '7',
-  })
-  expect(project('g/q').fullPath).toBe('g/q')
 })
 
 // ---- properties -------------------------------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import type {
   ThreadFieldsFragment,
   CommentFieldsFragment,
 } from '../hooks/gitlab.generated'
-import type { CheckStatus, MergeStatus } from '../types'
+import type { CheckStatus, MergeStatus, Pinned } from '../types'
 import { present } from '../hooks/decode'
 import type { ListedPipeline, RawJob, RawNote, RawPipeline, RawStage } from '../hooks/mr-fragments'
 
@@ -146,6 +146,15 @@ export const project = (fullPath = 'g/p', host = HOST) => ({
   fullPath,
   name: fullPath.split('/').pop() ?? fullPath,
   webUrl: `https://${host}/${fullPath}`,
+})
+
+/** MR `iid` of `g/p` as a session pins it. */
+export const pin = (iid: number, origin?: 'raised' | 'watched'): Pinned => ({
+  url: `https://gitlab.com/g/p/-/merge_requests/${iid}`,
+  host: HOST,
+  path: 'g/p',
+  iid,
+  ...(origin !== undefined ? { origin } : {}),
 })
 
 export const user = (username: string, bot = false) => ({
