@@ -47,6 +47,17 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 | The desktop draws a Button's `label`, not its children | A symbol (↻, 🔔, ☆) is a Button's `label`, alone. The pictures draw the children, so only `npm run shot` sees this. |
 | Atoms outlive a reload, and other sessions may run an older version | New code meets cards old code kept or shared: a field the code dereferences is checked in `isCard` (`snapshot.ts`), which kept and shared cards pass. |
 
+## Traps
+
+Each of these was a bug here.
+
+| Trap | Instead |
+| --- | --- |
+| A regex that searches from each opener for its closer reads to the end of the text for every opener that has none, so a description written to be slow could freeze polling for minutes. | Read paired markers in GitLab's text with `closers.ts`. |
+| `slice` can leave half a flag or an emoji, and a count of characters does not bound the length, as one character can carry any number of marks. | Cut text to fit with `cut` or `shorten` (`graphemes.ts`). `foreign` already shortens what it hands the model. |
+| The engine cuts an answer past 4 MiB. `ask` says so when what is left does not parse; `askRest` hands back what it got. | An `askRest` read of plain text, such as a job's log, checks `mayBeCut` (`graphql.ts`). |
+| A pass over many keys that counts only the answered ones asks for all of them again at every read while one never answers. | Record every key asked, answered or not, and let `isPassDue` (`snapshot.ts`) say when the next pass is. |
+
 ## Words the model reads
 
 - Wakes and `watch_mr` answers never carry other people's words (comments, descriptions, titles): only who, what and where.
@@ -76,3 +87,14 @@ Before changing what the pane shows, how it behaves, or what Claude is handed, r
 - Pure logic: `specs/<module>.spec.ts` (Vitest and fast-check, plain Node), named after the core module it tests. Not under `tests/`: validate type-checks that folder with no packages. `tests/*.test.ts` (`claude plugin test`) is only for wiring, drawing, wakes end to end, the budgets and the scenes. Shared data: `tests/fixtures.ts`. A dev tool's own tests sit beside it as `tools/<tool>.spec.ts` (Vitest, checked by `tools/tsconfig.json`); the local lint rules are tested there with oxlint's `RuleTester`.
 - A test name is a sentence saying what happens: `a pipeline that failed twice shows its latest failure`.
 - `specs/reconcile.spec.ts` is the model of a pure test; `tests/watch.test.ts` is the engine smoke test. Property tests use a fixed seed (`specs/setup.ts`); fast-check prints the seed and path of a counterexample.
+- While working, run the smallest check that can fail. Both full checks still come [before a commit](#before-you-commit).
+
+| You changed | Run |
+| --- | --- |
+| A core module | `node_modules/.bin/vitest run specs/<module>.spec.ts` |
+| A dev tool | `node_modules/.bin/vitest run tools/<tool>.spec.ts` |
+| Wiring, drawing or wakes | `node_modules/.bin/claude plugin test .` |
+| A GraphQL document | `npm run schema -- types`, then `npm run types` and the module's spec. A field the snapshot does not hold needs `npm run schema -- snapshot` first, which reads gitlab.com. |
+| A table that is held to the code (README, DESIGN, CONTRIBUTING's scripts) | `npm run docs -- write`, then `npm run docs -- check` and `node_modules/.bin/claude plugin test .` |
+| A new runtime file | `npm run release-tree -- check` |
+| The ChatGPT plugin's moves | `node --import ./tools/resolve_ts.ts chatgpt/move-check.ts` |
