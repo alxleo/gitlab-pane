@@ -664,6 +664,8 @@ test(
     const answer = await gitlabCommand($)
     expect(answer.text).toContain('gitlab: git.empty.example: no GitLab token for git.empty.example')
     expect(answer.text).toContain('gitlab.com fresh, git.corp.com fresh, git.empty.example stale')
+    // A host too old for merge checks is asked without them: that is no problem to report.
+    expect(answer.text).not.toContain('merge status')
     expect(JSON.stringify(answer)).not.toContain('corp-token')
     await ui.unmount()
   }
