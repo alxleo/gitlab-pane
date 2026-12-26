@@ -53,10 +53,10 @@ Each of these was a bug here.
 
 | Trap | Instead |
 | --- | --- |
-| A regex that searches from each opener for its closer reads to the end of the text for every opener that has none, so a description written to be slow could freeze polling for minutes. | Read paired markers in GitLab's text with `closers.ts`. |
+| A regex that searches from each opener for its closer reads to the end of the text for every opener that has none, so a description written to be slow could freeze polling for minutes. | Read paired markers in GitLab's text with `closers.ts`, or with a scan that reads the text once. |
 | `slice` can leave half a flag or an emoji, and a count of characters does not bound the length, as one character can carry any number of marks. | Cut text to fit with `cut` or `shorten` (`graphemes.ts`). `foreign` already shortens what it hands the model. |
 | The engine cuts an answer past 4 MiB. `ask` says so when what is left does not parse; `askRest` hands back what it got. | An `askRest` read of plain text, such as a job's log, checks `mayBeCut` (`graphql.ts`). |
-| A pass over many keys that counts only the answered ones asks for all of them again at every read while one never answers. | Record every key asked, answered or not, and let `isPassDue` (`snapshot.ts`) say when the next pass is. |
+| A pass over many keys that is timed as a whole, and counts only the answered ones, asks for all of them again at every read while one never answers. | Such a pass records every key asked, answered or not, and lets `isPassDue` (`snapshot.ts`) say when the next one is. |
 
 ## Words the model reads
 
@@ -91,10 +91,12 @@ Each of these was a bug here.
 
 | You changed | Run |
 | --- | --- |
-| A core module | `node_modules/.bin/vitest run specs/<module>.spec.ts` |
-| A dev tool | `node_modules/.bin/vitest run tools/<tool>.spec.ts` |
-| Wiring, drawing or wakes | `node_modules/.bin/claude plugin test .` |
-| A GraphQL document | `npm run schema -- types`, then `npm run types` and the module's spec. A field the snapshot does not hold needs `npm run schema -- snapshot` first, which reads gitlab.com. |
+| A core module | `node_modules/.bin/vitest run specs/<file>.spec.ts`, on the spec that imports it: the one with its name, where there is one. |
+| A dev tool | `node_modules/.bin/vitest run tools/<tool>.spec.ts` where it has one; otherwise the tool's own `npm run` script. |
+| Wiring, drawing or wakes | `node_modules/.bin/claude plugin test .`, then `npm run screens -- scenes`. CI also holds the pictures to the drawing ([CONTRIBUTING.md](../CONTRIBUTING.md#screenshots)). |
+| A GraphQL document | `npm run schema -- types`, then `npm run schema -- types --check`, `npm run types` and the spec. A field the snapshot does not hold needs `npm run schema -- snapshot` first, which reads gitlab.com. |
 | A table that is held to the code (README, DESIGN, CONTRIBUTING's scripts) | `npm run docs -- write`, then `npm run docs -- check` and `node_modules/.bin/claude plugin test .` |
-| A new runtime file | `npm run release-tree -- check` |
+| A script or setting in `package.json` or the plugin's manifest | `npm run docs -- check`, then `npm run validate` |
+| A new runtime file | `npm run release-tree -- check`, then `npm run lint`, which wants a core file listed in `tsconfig.core.json`. |
+| A workflow | `npm run scan` |
 | The ChatGPT plugin's moves | `node --import ./tools/resolve_ts.ts chatgpt/move-check.ts` |
