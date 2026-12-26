@@ -4,9 +4,7 @@ A Claude Code mod in TypeScript: a GitLab pane beside the session. It is there t
 
 [README.md](README.md) says what it does, [DESIGN.md](DESIGN.md) what each colour means, [CONTRIBUTING.md](CONTRIBUTING.md) how to set up, which script checks what, and how releases work. The `claude-code` module the mod imports comes from the engine at runtime, not npm; npm only brings the pinned Claude Code the checks run (below).
 
-Before proposing or changing UX, visuals, workflows, notifications, or Claude delegation, read [PRODUCT_BRIEF.md](PRODUCT_BRIEF.md). It is the authoritative product intent and redesign handoff. Do not infer the desired experience from the current implementation or old Penpot explorations.
-
-Before changing what the pane shows, how it behaves, or what Claude is handed, read the [product brief](PRODUCT_BRIEF.md): the brief, not the current code, says what the pane is meant to become.
+Before proposing or changing UX, visuals, workflows, notifications or Claude delegation, or what the pane shows, how it behaves or what Claude is handed, read [PRODUCT_BRIEF.md](PRODUCT_BRIEF.md). It is the authoritative product intent and redesign handoff: the brief, not the current code, says what the pane is meant to become. Do not infer the desired experience from the current implementation or old Penpot explorations.
 
 [DESIGN.md](DESIGN.md) describes the existing implementation, not the target redesign. When it conflicts with the product brief, the brief governs design direction.
 
