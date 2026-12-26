@@ -4,6 +4,7 @@ import type { EngineInterface, UiScrollArgs } from 'claude-code'
 import { closePage, readPage, readTab, setPage, setTab, settleBox, showInbox, toggleUnder } from './choices'
 import { readRows } from './data'
 import { ensureDetail } from './detail'
+import { messageOf } from './failure'
 import { quietly } from './failures'
 import { inboxNews, inboxView, markSeen } from './inbox'
 import { arrowSteps, cardButtons, handOver, ringAfterSeen, ringStep } from './inbox-ring'
@@ -247,6 +248,6 @@ export function leaveReading($: EngineInterface): void {
         await scrollPane($, { to: { key: titleKey(row) }, block: 'start' })
       }
       await setGoingBack($, 'done')
-    })().catch((error: unknown) => setGoingBack($, `failed: ${error instanceof Error ? error.message : String(error)}`))
+    })().catch((error: unknown) => setGoingBack($, `failed: ${messageOf(error)}`))
   )
 }

@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { parseJson } from './decode'
-import { Failure } from './failure'
+import { Failure, messageOf } from './failure'
 
 import type { FailureKind } from '../types'
 
@@ -45,7 +45,7 @@ async function once($: EngineInterface, tool: string, args: readonly string[], t
     const { exitCode, stdout, stderr } = await $.process.run(await toolArgv($, tool, args), { timeoutMs })
     return { exitCode, stdout, stderr }
   } catch (error) {
-    return { exitCode: -1, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
+    return { exitCode: -1, stdout: '', stderr: messageOf(error) }
   }
 }
 
@@ -82,6 +82,6 @@ export async function runJson<T>($: EngineInterface, tool: string, args: readonl
   try {
     return { ok: true, value: decode(raw) }
   } catch (error) {
-    return { ok: false, kind: 'bad-answer', reason: error instanceof Error ? error.message : String(error) }
+    return { ok: false, kind: 'bad-answer', reason: messageOf(error) }
   }
 }

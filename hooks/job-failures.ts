@@ -3,7 +3,8 @@ import type { EngineInterface } from 'claude-code'
 
 import { ask, askRest, mayBeCut } from './graphql'
 import { failureReasons, failuresQuery } from './ask-failures'
-import { jobIdOf, tailOf } from './job-tail'
+import { jobTailOf, jobTracePath } from './ask-job-trace'
+import { jobIdOf } from './job-tail'
 import { foreign } from './model-text'
 import type { Failures, JobFailure } from './wake'
 
@@ -30,19 +31,15 @@ async function reasonsOf($: EngineInterface, card: MrCard): Promise<Map<number, 
   }
 }
 
-/**
- * A job's log from GitLab's REST API (`GET /api/v4/projects/:id/jobs/:job_id/trace`, which is text), cleaned to its last
- * lines. Nothing when it cannot be read, or when the log is longer than the engine reads, as what it read is then its
- * start and not the end that says why.
- */
+/** The end of a job's log, as `ask-job-trace.ts` reads GitLab's answer; nothing when GitLab cannot be asked. */
 async function tailFor($: EngineInterface, card: MrCard, id: number): Promise<JobFailure['tail']> {
   try {
-    const answer = await askRest($, card.host, `projects/${encodeURIComponent(card.path)}/jobs/${id}/trace`, {
+    const answer = await askRest($, card.host, jobTracePath(card.path, id), {
       method: 'GET',
       headers: { Accept: 'text/plain', Range: `bytes=-${TAIL_BYTES}` },
       needs: 'the read_api scope',
     })
-    return (answer.status === 200 || answer.status === 206) && !mayBeCut(answer.text) ? tailOf(answer.text) : []
+    return jobTailOf(answer, mayBeCut)
   } catch {
     return []
   }

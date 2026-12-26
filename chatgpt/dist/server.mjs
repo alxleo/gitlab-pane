@@ -32270,7 +32270,7 @@ var MERGE = (
 var MERGE_ASK = { documents: { Merge: MERGE }, writes: ["Merge"] };
 var mergeWrite = (path, iid, sha, strategy, squash) => ({
   operation: "Merge",
-  query: MERGE,
+  query: MERGE_ASK.documents.Merge,
   variables: { path, iid: String(iid), sha, squash, ...strategy !== null ? { strategy } : {} }
 });
 function mergeRefusal(response) {
@@ -32293,7 +32293,7 @@ var MOVE_STATE = (
 var MOVE_STATE_ASK = { documents: { MoveState: MOVE_STATE }, complexity: { MoveState: 18 } };
 var moveStateQuery = (path, iid) => ({
   operation: "MoveState",
-  query: MOVE_STATE,
+  query: MOVE_STATE_ASK.documents.MoveState,
   variables: { path, iid: String(iid) }
 });
 function readMoveState(response) {
@@ -33522,9 +33522,9 @@ var MERGE_STATUS = (
 `
 );
 var MERGE_STATUS_ASK = { documents: { MergeStatus: MERGE_STATUS }, complexity: { MergeStatus: 34 } };
-var mergeStatusQuery = (features) => features.hasMergeVerdict ? { operation: "MergeStatus", query: MERGE_STATUS, variables: {} } : null;
+var mergeStatusQuery = (features) => features.hasMergeVerdict ? { operation: "MergeStatus", query: MERGE_STATUS_ASK.documents.MergeStatus, variables: {} } : null;
 function readMergeStatus(host, response) {
-  const nodes = response.data?.currentUser?.authoredMergeRequests?.nodes ?? [];
+  const nodes = dataOf(response).currentUser?.authoredMergeRequests?.nodes ?? [];
   return new Map(
     nodes.flatMap((node) => {
       if (node === null) {
@@ -33575,7 +33575,7 @@ var pinnedMr = (response) => {
 
 // hooks/gitlab-answer.ts
 var isWorthAnotherTry = (answer) => answer.status >= 500;
-function refusalOf2(host, source, status, needs) {
+function statusFailure(host, source, status, needs) {
   if (status === 401) {
     return new Failure("unauthorized", `${host} rejected the token from ${source} (HTTP 401)`);
   }
@@ -33585,7 +33585,7 @@ function refusalOf2(host, source, status, needs) {
   return null;
 }
 function readAnswer(host, source, answer, scope, isCut) {
-  const refused = refusalOf2(host, source, answer.status, `the ${scope} scope`);
+  const refused = statusFailure(host, source, answer.status, `the ${scope} scope`);
   if (refused !== null) {
     throw refused;
   }
@@ -33602,13 +33602,13 @@ function readAnswer(host, source, answer, scope, isCut) {
   return decodeGraphql(raw2);
 }
 var GLAB_VARIABLES = ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN", "GITLAB_HOST", "GL_HOST"];
-var present2 = (value) => value !== void 0 && value.trim() !== "" ? value.trim() : null;
+var trimmedOrNull = (value) => value !== void 0 && value.trim() !== "" ? value.trim() : null;
 function environmentToken(variables, host, firstHost) {
   const named = [variables.GITLAB_HOST, variables.GL_HOST].map((value) => value?.trim() ?? "").find((value) => value !== "");
   if ((named === void 0 ? firstHost : bareHost(named)) !== host) {
     return null;
   }
-  return [variables.GITLAB_TOKEN, variables.GITLAB_ACCESS_TOKEN, variables.OAUTH_TOKEN].map(present2).find((value) => value !== null) ?? null;
+  return [variables.GITLAB_TOKEN, variables.GITLAB_ACCESS_TOKEN, variables.OAUTH_TOKEN].map(trimmedOrNull).find((value) => value !== null) ?? null;
 }
 
 // hooks/ask-add-reviewer.ts
@@ -34991,7 +34991,9 @@ function fromGlab(host) {
   );
   for (const glab of GLABS) {
     try {
-      const stored = present2(execFileSync(glab, ["config", "get", "token", "--host", host], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env, timeout: GLAB_WAIT_MS }));
+      const stored = trimmedOrNull(
+        execFileSync(glab, ["config", "get", "token", "--host", host], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env, timeout: GLAB_WAIT_MS })
+      );
       if (stored !== null) {
         return stored;
       }
@@ -35043,7 +35045,7 @@ function connect(host, through = { ...tokenFor(host), send: fetch }) {
     },
     async put(path) {
       const answer = await sendOnce(`https://${host}/api/v4/${path}`, "PUT", { Accept: "application/json" });
-      const refused = refusalOf2(host, source, answer.status, "the api scope");
+      const refused = statusFailure(host, source, answer.status, "the api scope");
       if (refused !== null) {
         throw refused;
       }
@@ -35060,7 +35062,7 @@ async function openMrs(gitlab) {
     authored = await gitlab.graphql(authoredQuery(features, { kind: "open" }));
   }
   const asked = mergeStatusQuery(features);
-  const status = asked === null ? null : await gitlab.graphql(asked).catch(() => null);
+  const judged = asked === null ? null : await gitlab.graphql(asked).then((answer) => readMergeStatus(gitlab.host, answer)).catch(() => null);
   const withoutJobs = /* @__PURE__ */ new Set();
   const singles = await Promise.all(
     jobsWanted(gitlab.host, authored).map(
@@ -35073,10 +35075,10 @@ async function openMrs(gitlab) {
       )
     )
   );
-  return cardsFrom(gitlab.host, authored, status, singles.flat(), withoutJobs);
+  return cardsFrom(gitlab.host, authored, judged, singles.flat(), withoutJobs);
 }
-function cardsFrom(host, authored, status, singles = [], withoutJobs = /* @__PURE__ */ new Set()) {
-  const verdicts = status === null ? null : new Map([...readMergeStatus(host, status)].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]));
+function cardsFrom(host, authored, judged, singles = [], withoutJobs = /* @__PURE__ */ new Set()) {
+  const verdicts = judged === null ? null : new Map([...judged].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]));
   const fetched = listedMrs(authored).map((raw2) => slimCard(toCard(host, raw2)));
   return mergeReads({ scope: "open", base: [], fetched, singles, pinned: /* @__PURE__ */ new Set(), verdicts, withoutJobs });
 }
@@ -35129,7 +35131,7 @@ var forModel = (row) => ({
   blocker: row.blocker !== null ? foreign(row.blocker.text) : null,
   move: row.verdict?.move?.label ?? null
 });
-var failed2 = (error51) => ({ isError: true, content: [{ type: "text", text: error51 instanceof Error ? error51.message : String(error51) }] });
+var failed2 = (error51) => ({ isError: true, content: [{ type: "text", text: messageOf(error51) }] });
 function createServer({ html, connectTo = connect, now = Date.now }) {
   const uri = panelUri(html);
   const server = new McpServer(

@@ -1,5 +1,6 @@
 // GitLab's own merge checks of the user's open MRs, and what it says of merging each: asked beside the list, never inside it.
 import type { MergeStatusQuery } from './gitlab.generated'
+import { dataOf } from './decode'
 import type { RawResponse, Request } from './gitlab-request'
 import { checkStatusOf } from './gitlab-status'
 import { cardKey } from './hosts'
@@ -30,14 +31,14 @@ export const MERGE_STATUS_ASK = { documents: { MergeStatus: MERGE_STATUS }, comp
  * CONFLICT, twice in a row, inside the authored query for MRs that this query and each MR's own lookup called MERGEABLE.
  */
 export const mergeStatusQuery = (features: HostFeatures): Request<MergeStatusQuery> | null =>
-  features.hasMergeVerdict ? { operation: 'MergeStatus', query: MERGE_STATUS, variables: {} } : null
+  features.hasMergeVerdict ? { operation: 'MergeStatus', query: MERGE_STATUS_ASK.documents.MergeStatus, variables: {} } : null
 
 /** GitLab's merge checks of an MR, and what it says of merging it, from the same answer. */
 export type GitLabVerdict = { checks: MergeStatus; merging: Merging }
 
 /** Each MR's merge checks by card key; an MR missing from the answer, or sent with no checks, has none. */
 export function readMergeStatus(host: string, response: RawResponse<MergeStatusQuery>): Map<string, GitLabVerdict> {
-  const nodes = response.data?.currentUser?.authoredMergeRequests?.nodes ?? []
+  const nodes = dataOf(response).currentUser?.authoredMergeRequests?.nodes ?? []
   return new Map(
     nodes.flatMap(node => {
       if (node === null) {
