@@ -1,9 +1,7 @@
 // What `/gitlab` says about background failures: the last one per source, as plain data the atom in failures.ts holds.
-import { kindOf } from './failure'
+import { kindOf, messageOf } from './failure'
 
 import type { FailureKind, Problems, ProblemSource } from '../types'
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** `all` with `error` as the source's last, replacing an older one in the same place. */
 export const withProblem = (all: Problems, source: ProblemSource, error: unknown, at: number): Problems => ({

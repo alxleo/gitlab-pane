@@ -1,7 +1,7 @@
 // Structural equality for the plain data the atoms hold, so a write of what is already there can be skipped: a subscriber
 // is drawn again for every write, changed or not.
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isRecord } from './decode'
 
 /** Whether two values hold the same data: the same primitives, in arrays of the same order, objects of the same keys. */
 export function isEqual(a: unknown, b: unknown): boolean {

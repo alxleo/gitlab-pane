@@ -19,8 +19,9 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { isRecord, parseJson, text } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 import { decodeNode, escape, liveHtml } from './pane_html.ts'
-import { Desktop, Engine, EngineGone, PLUGIN, ROOT, estimate, messageOf, openPane, spawnWire, title, type Json, type Keyed, type Measured } from './pane_engine.ts'
+import { Desktop, Engine, EngineGone, PLUGIN, ROOT, estimate, openPane, spawnWire, title, type Json, type Keyed, type Measured } from './pane_engine.ts'
 
 /** The port `.claude/launch.json` names; tools/pane_preview.spec.ts keeps the two equal. */
 export const DEFAULT_PORT = 4780

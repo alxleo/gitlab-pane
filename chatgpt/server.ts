@@ -17,7 +17,7 @@ import { z } from 'zod'
 import { foreign } from '../hooks/model-text.ts'
 import type { RowModel } from '../hooks/pane-model.ts'
 import type { MrCard, Pressed } from '../types/index.d.ts'
-import { Failure } from '../hooks/failure.ts'
+import { Failure, messageOf } from '../hooks/failure.ts'
 import { liveHeld, pressMove } from './move.ts'
 import type { Outcome } from './move.ts'
 import { panelUri } from './panel-uri.ts'
@@ -42,7 +42,7 @@ const forModel = (row: RowModel) => ({
   move: row.verdict?.move?.label ?? null,
 })
 
-const failed = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }] })
+const failed = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: messageOf(error) }] })
 
 /**
  * The server around a panel: `html` is the panel it serves (named by its hash, `panelUri`), `connectTo` reaches a GitLab

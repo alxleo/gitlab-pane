@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { messageOf } from './failure'
 import { decide, readRecord } from './lease'
 import type { LeaseInput, LeaseRecord, Role, Write } from './lease'
 
@@ -15,8 +16,6 @@ export const INBOX_LEASE_KEY = 'inbox-lease'
 
 /** What a tick found: the role to act in, and what went wrong with the store, if anything. */
 export type Tick = { role: Role; problem: string | null }
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** The record now stored; an unreadable store holds none, and says why. */
 async function stored($: EngineInterface, key: string): Promise<{ record: LeaseRecord | null; problem: string | null }> {

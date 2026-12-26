@@ -14,6 +14,22 @@ export class Failure extends Error {
   }
 }
 
+// Every kind, for telling one read back from the store: the compiler holds this list to the type.
+const FAILURE_KINDS: Record<FailureKind, true> = {
+  'not-installed': true,
+  'no-token': true,
+  unauthorized: true,
+  network: true,
+  timeout: true,
+  'bad-answer': true,
+  server: true,
+  failed: true,
+  unknown: true,
+}
+
+/** Whether a value names a kind of failure. */
+export const isFailureKind = (value: unknown): value is FailureKind => typeof value === 'string' && Object.hasOwn(FAILURE_KINDS, value)
+
 /** What kind of failure `error` is; an error nobody classified is `unknown`. */
 export const kindOf = (error: unknown): FailureKind => (error instanceof Failure ? error.kind : 'unknown')
 

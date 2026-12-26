@@ -1,9 +1,10 @@
 // The inbox snapshot as it travels: read back from the plugin store, where the reader's leader keeps it for the other
 // sessions, and carried over a read in which a host did not answer. Plain data, so a test needs no engine.
 import { field, isRecord, records, text, textOrNull } from './decode'
+import { isFailureKind } from './failure'
 import { keptLanded } from './landed'
 
-import type { FailureKind, InboxHost, InboxKind, InboxMr, InboxSignal, InboxSnapshot } from '../types'
+import type { InboxHost, InboxKind, InboxMr, InboxSignal, InboxSnapshot } from '../types'
 
 const KINDS: Record<InboxKind, true> = {
   changes_requested: true,
@@ -19,20 +20,7 @@ const KINDS: Record<InboxKind, true> = {
   unmergeable: true,
 }
 
-const FAILURES: Record<FailureKind, true> = {
-  'not-installed': true,
-  'no-token': true,
-  unauthorized: true,
-  network: true,
-  timeout: true,
-  'bad-answer': true,
-  server: true,
-  failed: true,
-  unknown: true,
-}
-
 const isInboxKind = (kind: string): kind is InboxKind => Object.hasOwn(KINDS, kind)
-const isFailureKind = (kind: string): kind is FailureKind => Object.hasOwn(FAILURES, kind)
 
 /** A snapshot with nothing in it, as before the first read. */
 export const NO_SNAPSHOT: InboxSnapshot = { at: 0, hosts: {}, mrs: [], landed: [] }

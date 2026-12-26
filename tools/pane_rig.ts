@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { Desktop, Engine, RigError, messageOf, openPane, spawnWire, title, viewOf } from './pane_engine.ts'
+import { messageOf } from '../hooks/failure.ts'
+import { Desktop, Engine, RigError, openPane, spawnWire, title, viewOf } from './pane_engine.ts'
 
 async function describe(desktop: Desktop, engine: Engine, show: number, before: { scrolls: number; shown: number }): Promise<string[]> {
   return [

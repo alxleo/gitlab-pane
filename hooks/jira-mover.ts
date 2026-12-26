@@ -27,7 +27,7 @@ import {
   storeKey,
 } from './jira-moves'
 import type { Ending, Kept, MoveMemory, MoveStep, TicketMove } from './jira-moves'
-import { runJson } from './tools'
+import { failureOf, runJson } from './tools'
 import type { Outcome } from './tools'
 
 import type { FailureKind, MoveTargets, MrCard, OwnMrs, Ticket } from '../types'
@@ -137,7 +137,7 @@ export function moveTickets($: EngineInterface, rows: readonly MrCard[]): Promis
     ])
     // A search that could not be made leaves every step to try again later.
     const unasked = async (failed: { kind: FailureKind; reason: string }) => {
-      await record($, 'jira-moves', new Failure(failed.kind, failed.reason))
+      await record($, 'jira-moves', failureOf(failed))
       await keep($, failedAsks(steps.take, now))
     }
     if (!searched.ok) {

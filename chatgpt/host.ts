@@ -10,6 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { build } from 'esbuild'
 
 import { isRecord, parseJson } from '../hooks/decode.ts'
+import { messageOf } from '../hooks/failure.ts'
 import { metaString } from './result.ts'
 
 async function hostScript(): Promise<string> {
@@ -99,7 +100,7 @@ export async function serveHost(
       response.writeHead(200, { 'content-type': 'text/html' }).end(html)
     } else if (request.url === '/call' && request.method === 'POST') {
       answerCall(client, request, response).catch((error: unknown) => {
-        response.writeHead(500).end(error instanceof Error ? error.message : String(error))
+        response.writeHead(500).end(messageOf(error))
       })
     } else {
       response.writeHead(200, { 'content-type': 'text/html' }).end(page(script, styles, isBare))
