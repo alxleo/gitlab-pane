@@ -1,11 +1,7 @@
 import { expect, test } from 'vitest'
 
-import { toCard } from '../hooks/mr-card'
 import { slimCard, withDetail } from '../hooks/slim'
-import { HOST, heavyMr } from '../tests/fixtures'
-import type { MrCard } from '../types'
-
-const heavy = (iid: number): MrCard => toCard(HOST, heavyMr(iid))
+import { heavyCard as heavy } from '../tests/fixtures'
 
 test('the MR read whole has its description and threads put back, unless the shared card is newer than that read', () => {
   const whole = heavy(1)

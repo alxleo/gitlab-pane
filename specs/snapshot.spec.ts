@@ -28,10 +28,8 @@ import {
   unionPins,
 } from '../hooks/snapshot'
 import type { ReadResult } from '../hooks/snapshot'
-import { HOST, NOW, heavyMr, pin, pipe, rawMr } from '../tests/fixtures'
+import { HOST, NOW, heavyCard as heavy, pin, pipe, rawMr } from '../tests/fixtures'
 import type { MrCard } from '../types'
-
-const heavy = (iid: number): MrCard => toCard(HOST, heavyMr(iid))
 
 /** The most characters the snapshot of fifty such MRs may take: about a sixth of the store. */
 const SNAPSHOT_BUDGET = 270_000
