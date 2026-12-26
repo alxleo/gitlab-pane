@@ -1,7 +1,40 @@
 import { expect, test } from 'vitest'
 
-import { slimCard, withDetail } from '../hooks/slim'
+import type { GitLabVerdict } from '../hooks/ask-merge-status'
+import { slimCard, slimVerdicts, withDetail } from '../hooks/slim'
 import { heavyCard as heavy } from '../tests/fixtures'
+
+test("every MR's merge verdict is kept, with only the checks a row reads", () => {
+  const merging = { head: 'abc', isRebasing: false, isAutoMerging: false, canMerge: true, canPush: true }
+  const verdicts = new Map<string, GitLabVerdict>([
+    [
+      'mixed',
+      {
+        merging,
+        checks: [
+          { id: 'NOT_OPEN', status: 'success' },
+          { id: 'CONFLICT', status: 'failed' },
+          { id: 'NEED_REBASE', status: 'success' },
+          { id: 'CI_MUST_PASS', status: 'inactive' },
+        ],
+      },
+    ],
+    ['quiet', { merging, checks: [{ id: 'CI_MUST_PASS', status: 'inactive' }] }],
+  ])
+  expect([...slimVerdicts(verdicts)]).toEqual([
+    [
+      'mixed',
+      {
+        merging,
+        checks: [
+          { id: 'CONFLICT', status: 'failed' },
+          { id: 'NOT_OPEN', status: 'success' },
+        ],
+      },
+    ],
+    ['quiet', { merging, checks: [] }],
+  ])
+})
 
 test('the MR read whole has its description and threads put back, unless the shared card is newer than that read', () => {
   const whole = heavy(1)
