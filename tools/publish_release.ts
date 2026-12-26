@@ -5,13 +5,13 @@
 //   node --import ./tools/resolve_ts.ts tools/publish_release.ts
 //
 // SIGINT, SIGTERM or SIGHUP stops it: the signal is passed to the program running, and once it is seen no other program is
-// started. What was done by then stays done, for a later run to finish: a push the server already holds can still land.
+// started but the `git worktree remove` that cleans up. What was done by then stays done, for a later run to finish: a push
+// the server already holds can still land.
 import { type ChildProcess, spawn, spawnSync, type StdioOptions } from 'node:child_process'
 import { mkdtempSync, rmSync, statSync, writeSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as turn } from 'node:timers/promises'
-import { parseArgs } from 'node:util'
 
 const USAGE = `usage: node --import ./tools/resolve_ts.ts tools/publish_release.ts [--help]
 
@@ -182,9 +182,10 @@ async function push(scratch: string, source: string, tag: string, pluginTag: str
 async function announce(tag: string, pluginTag: string): Promise<void> {
   await run('git', ['merge-base', '--is-ancestor', `refs/tags/${pluginTag}`, RELEASE])
   if ((await ran('gh', ['release', 'view', tag], ['inherit', 'ignore', 'ignore'])).status !== 0) {
-    const tagged = await output('git', ['rev-parse', `refs/tags/${pluginTag}^{commit}`])
-    const newest = await output('git', ['rev-parse', RELEASE])
-    await run('gh', ['release', 'create', tag, '--verify-tag', '--generate-notes', `--latest=${tagged.stdout === newest.stdout}`])
+    // A lookup that fails, or is cut short, stops the run: an empty answer would pass for "not the latest".
+    const tagged = await read('git', ['rev-parse', `refs/tags/${pluginTag}^{commit}`])
+    const newest = await read('git', ['rev-parse', RELEASE])
+    await run('gh', ['release', 'create', tag, '--verify-tag', '--generate-notes', `--latest=${tagged === newest}`])
   }
 }
 
@@ -243,15 +244,19 @@ async function main(): Promise<void> {
   // Asked once more, as a signal may have arrived during the cleanup.
   const signal = await pendingStop()
   if (signal !== undefined) {
-    // The scratch folder is gone by now. Ending by the signal itself lets the caller see what stopped the run.
+    // Ending by the signal itself lets the caller see what stopped the run.
     process.removeAllListeners(signal)
     process.kill(process.pid, signal)
   }
 }
 
-// Read before anything runs: an argument it does not know ends it here.
-if (parseArgs({ options: { help: { type: 'boolean' } } }).values.help === true) {
+// Nothing, or `--help` alone: anything else, a bare `--` too, ends it here, before anything runs.
+const args = process.argv.slice(2)
+if (args.length === 0) {
+  await main()
+} else if (args.length === 1 && args[0] === '--help') {
   console.log(USAGE)
 } else {
-  await main()
+  console.error('publish_release: the only argument it takes is --help')
+  process.exitCode = 1
 }

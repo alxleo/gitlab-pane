@@ -38,7 +38,7 @@ if (signal === undefined) {
 // at 'both' it ends by one of its own, as Ctrl-C sends it to both.
 const GH = String.raw`#!/usr/bin/env node
 const assert = require('node:assert')
-const { appendFileSync, existsSync } = require('node:fs')
+const { appendFileSync, existsSync, writeFileSync } = require('node:fs')
 const [release, verb, tag, verify, , latest] = process.argv.slice(2)
 const fixture = name => process.env.RELEASE_FIXTURE + '/' + name
 assert.strictEqual(release, 'release')
@@ -54,6 +54,7 @@ if (verb === 'view') {
   }
 } else {
   assert.strictEqual(verb, 'create')
+  writeFileSync(fixture('create-asked'), latest)
   assert.strictEqual(verify, '--verify-tag')
   assert.strictEqual(latest, '--latest=true')
   assert.ok(existsSync(fixture('allow-create')))
@@ -68,26 +69,42 @@ process.kill(process.ppid, 'SIGINT')
 setTimeout(() => process.stdout.write('v0.4.5\n'), 500)
 `
 
-// Loaded into the publisher itself, for what no program it runs can do: raise FIXTURE_BETWEEN after one program has ended
-// and before the next starts. The line that masks the token is written between the last tag and the push. Any program
-// started from then on is noted in `started-after-signal`.
-const BETWEEN = String.raw`
+// Loaded into the publisher itself, for what no program it runs can do, each only where its variable is set:
+// FIXTURE_BETWEEN raises that signal after one program has ended and before the next starts (the line that masks the token
+// is written between the last tag and the push), FIXTURE_CLEANUP raises that signal as the cleanup's `git worktree remove`
+// starts, and FIXTURE_CUT puts a program that SIGINT kills, before it prints, in place of `git rev-parse` of that ref. Once
+// a signal is raised, a program started either way, but the cleanup's own, is noted in `started-after-signal`.
+const PRELOAD = String.raw`
 const fs = require('node:fs')
 const programs = require('node:child_process')
 const { syncBuiltinESMExports } = require('node:module')
+const { FIXTURE_BETWEEN: between, FIXTURE_CLEANUP: cleanup, FIXTURE_CUT: cut, RELEASE_FIXTURE: fixture } = process.env
 const { writeSync } = fs
-const { spawn } = programs
+const { spawn, spawnSync } = programs
 let isRaised = false
+const raise = signal => {
+  isRaised = true
+  process.kill(process.pid, signal)
+}
+const isCleanup = args => args[0] === 'worktree' && args[1] === 'remove'
+const note = (program, args) => {
+  if (isRaised && !isCleanup(args)) fs.writeFileSync(fixture + '/started-after-signal', program)
+}
 fs.writeSync = (...args) => {
-  if (String(args[1]).startsWith('::add-mask::')) {
-    isRaised = true
-    process.kill(process.pid, process.env.FIXTURE_BETWEEN)
-  }
+  if (between !== undefined && String(args[1]).startsWith('::add-mask::')) raise(between)
   return writeSync(...args)
 }
-programs.spawn = (...args) => {
-  if (isRaised) fs.writeFileSync(process.env.RELEASE_FIXTURE + '/started-after-signal', args[0])
-  return spawn(...args)
+programs.spawn = (program, args, options) => {
+  note(program, args)
+  if (cut !== undefined && args[0] === 'rev-parse' && args[1] === cut) {
+    return spawn(process.execPath, ['-e', "process.kill(process.pid, 'SIGINT'); setTimeout(() => {}, 1000)"], options)
+  }
+  return spawn(program, args, options)
+}
+programs.spawnSync = (program, args, options) => {
+  if (cleanup !== undefined && isCleanup(args)) raise(cleanup)
+  note(program, args)
+  return spawnSync(program, args, options)
 }
 syncBuiltinESMExports()
 `
@@ -120,8 +137,8 @@ try {
   mkdirSync(bin)
   program(join(bin, 'npm'), NPM)
   program(join(bin, 'gh'), GH)
-  const between = join(scratch, 'between.cjs')
-  writeFileSync(between, BETWEEN)
+  const preload = join(scratch, 'preload.cjs')
+  writeFileSync(preload, PRELOAD)
 
   const remote = join(scratch, 'remote.git')
   const seed = join(scratch, 'seed')
@@ -196,8 +213,10 @@ try {
   // With this environment a run publishes, so an argument has to end it before it does anything.
   assert.equal(attempt('help', {}, { args: ['--help'] }).status, 0, '--help only says how the publisher is used')
   assertNothingPublished()
-  assert.notEqual(attempt('argument', {}, { args: ['--dry-run'] }).status, 0, 'an argument it does not know is refused')
-  assertNothingPublished()
+  for (const argument of ['--dry-run', '--']) {
+    assert.notEqual(attempt(`argument${argument}`, {}, { args: [argument] }).status, 0, `${argument} is refused`)
+    assertNothingPublished()
+  }
 
   assert.notEqual(attempt('wrong-sha', { GITHUB_SHA: old }).status, 0, 'a checkout that is not GITHUB_SHA fails')
   assertNothingPublished()
@@ -205,6 +224,9 @@ try {
   const hook = join(remote, 'hooks', 'update')
   program(hook, HOOK)
   assert.notEqual(attempt('rejected').status, 0, 'a push the remote refuses one ref of fails')
+  assertNothingPublished()
+  // The same refused push, with a signal as it cleans up afterwards: the run still ends by the signal.
+  assertStopped(attempt('cleanup', { FIXTURE_CLEANUP: 'SIGTERM' }, { node: ['--require', preload] }), 'SIGTERM')
   assertNothingPublished()
   unlinkSync(hook)
 
@@ -219,12 +241,17 @@ try {
   assertNothingPublished()
   // A signal between two programs, the push the next of them.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    assertStopped(attempt(`before-push-${signal}`, { FIXTURE_BETWEEN: signal }, { node: ['--require', between] }), signal)
-    assert.equal(noted('started-after-signal'), null, 'no program starts after the signal')
+    assertStopped(attempt(`before-push-${signal}`, { FIXTURE_BETWEEN: signal }, { node: ['--require', preload] }), signal)
+    assert.equal(noted('started-after-signal'), null, 'no program but the cleanup starts after the signal')
     assertNothingPublished()
   }
+  // One signal there, another as it cleans up: the run ends by the first.
+  assertStopped(attempt('two-signals', { FIXTURE_BETWEEN: 'SIGHUP', FIXTURE_CLEANUP: 'SIGTERM' }, { node: ['--require', preload] }), 'SIGHUP')
+  assert.equal(noted('started-after-signal'), null, 'no program but the cleanup starts after the signal')
+  assertNothingPublished()
 
   assert.notEqual(attempt('api-failure').status, 0, 'a failed GitHub Release fails the run')
+  assert.equal(noted('create-asked'), '--latest=true', 'after asking for it')
   const published = inRemote('rev-parse', 'release')
   assert.notEqual(published, old, 'the refs are pushed before the GitHub Release is made')
   assert.equal(inRemote('rev-parse', 'v0.4.5'), sha)
@@ -239,6 +266,13 @@ try {
   assertNoRelease()
   assertStopped(attempt('ctrl-c', { FIXTURE_INTERRUPT: 'both' }), 'SIGINT')
   assertNoRelease()
+  // One of the two lookups before `gh release create` is cut short, the publisher itself left alone.
+  for (const ref of ['refs/tags/plugin-v0.4.5^{commit}', 'refs/remotes/origin/release']) {
+    const run = attempt(`cut-${ref.replaceAll(/\W/gu, '-')}`, { FIXTURE_CUT: ref }, { node: ['--require', preload] })
+    assert.notEqual(run.status, 0, `a run fails when rev-parse of ${ref} is cut short`)
+    assert.equal(noted('create-asked'), null, 'and does not ask for the GitHub Release')
+    assertNoRelease()
+  }
 
   assert.equal(attempt('retry').status, 0, 'a retry makes the GitHub Release of the refs already pushed')
   assert.equal(attempt('repeat').status, 0, 'a run after that changes nothing')
