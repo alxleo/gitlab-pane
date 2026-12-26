@@ -9,7 +9,7 @@ import { mergeStatusQuery, readMergeStatus } from '../hooks/ask-merge-status.ts'
 import type { GitLabVerdict } from '../hooks/ask-merge-status.ts'
 import { pinnedMr, pinnedQuery } from '../hooks/ask-pinned.ts'
 import { Failure, messageOf } from '../hooks/failure.ts'
-import { environmentToken, GLAB_VARIABLES, isWorthAnotherTry, readAnswer, statusFailure as refusalOf, trimmedOrNull as present } from '../hooks/gitlab-answer.ts'
+import { environmentToken, GLAB_VARIABLES, isWorthAnotherTry, readAnswer, statusFailure, trimmedOrNull } from '../hooks/gitlab-answer.ts'
 import type { Answer, Source } from '../hooks/gitlab-answer.ts'
 import { missingFeatures } from '../hooks/gitlab-features.ts'
 import { isWrite } from '../hooks/gitlab-operations.ts'
@@ -49,7 +49,9 @@ function fromGlab(host: string): string | null {
   )
   for (const glab of GLABS) {
     try {
-      const stored = present(execFileSync(glab, ['config', 'get', 'token', '--host', host], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env, timeout: GLAB_WAIT_MS }))
+      const stored = trimmedOrNull(
+        execFileSync(glab, ['config', 'get', 'token', '--host', host], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env, timeout: GLAB_WAIT_MS })
+      )
       if (stored !== null) {
         return stored
       }
@@ -84,7 +86,7 @@ export type Send = (
 
 /**
  * The user's GitLab on `host`, with their token, through Node's `fetch` unless `through` says otherwise (a made-up GitLab).
- * GitLab's answers are read as the mod reads them (`readAnswer`, `refusalOf`). A read that GitLab's edge answers 52x, or
+ * GitLab's answers are read as the mod reads them (`readAnswer`, `statusFailure`). A read that GitLab's edge answers 52x, or
  * whose connection drops, is sent once more; a write is sent once, as a merge must not be asked for twice.
  */
 export function connect(host: string, through: { token: string; source: Source; send: Send } = { ...tokenFor(host), send: fetch }): GitLab {
@@ -120,7 +122,7 @@ export function connect(host: string, through: { token: string; source: Source; 
     },
     async put(path: string) {
       const answer = await sendOnce(`https://${host}/api/v4/${path}`, 'PUT', { Accept: 'application/json' })
-      const refused = refusalOf(host, source, answer.status, 'the api scope')
+      const refused = statusFailure(host, source, answer.status, 'the api scope')
       if (refused !== null) {
         throw refused
       }
