@@ -154,7 +154,6 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
   const [hosts, me, startedAt] = await Promise.all([readHosts($), $.session.id(), $.clock.now()])
   // Marked before the read, so a read that goes wrong is tried again at the pace, not at the next tick.
   await changeReads($, state => ({ ...state, attemptedAt: startedAt }))
-  await clear($, 'gitlab')
   const base = previous?.rows ?? []
   const extras = new Set(previous?.extras ?? [])
   const inputs = hosts.map(
@@ -176,6 +175,8 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
   const notes = answers.flatMap(answer => answer.notes.map(note => labelled(answer.host, note)))
   const outcomes = reads.map(read => ({ host: read.host, error: 'failure' in read ? read.failure.message : null }))
   const now = await $.clock.now()
+  // Only now, not before the read: while a slow read is out, what the last one failed with is still the last thing known.
+  await clear($, 'gitlab')
   if (answers.length === 0) {
     const all = together(failures)
     await record($, 'gitlab', all)
