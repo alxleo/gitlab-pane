@@ -14,9 +14,9 @@ export const ran = (stdout: string, exitCode = 0, stderr = '') => ({
  * session run without a window has none), and the panes it opened, which `$.ui.panes()` lists (that is how a session knows
  * its pane is drawn), and the plugin's store, holding `store` to start with.
  * The store is the one `$.store` is in the engine: JSON in, JSON out, a file of 4 MiB at most. It is returned as a map, so a test
- * can play another session by writing it. `isBroken` makes opening a pane fail.
+ * can play another session by writing it. `isBroken` makes opening a pane fail, and `unplaced` gives why one is not placed.
  */
-export function fakeSession(on: On, options: { id?: string; isBroken?: () => boolean; store?: Record<string, unknown> } = {}) {
+export function fakeSession(on: On, options: { id?: string; isBroken?: () => boolean; unplaced?: () => string | undefined; store?: Record<string, unknown> } = {}) {
   const store = new Map<string, unknown>(Object.entries(options.store ?? {}))
   // The engine rewrites the whole file for every set and delete, so what is written is the size of the file after each.
   const writes = { count: 0, bytes: 0 }
@@ -57,6 +57,10 @@ export function fakeSession(on: On, options: { id?: string; isBroken?: () => boo
   on('ui.open', (_, e) => {
     if (options.isBroken?.() === true) {
       throw new Error('no window to open in')
+    }
+    const reason = options.unplaced?.()
+    if (reason !== undefined) {
+      return { value: { isPlaced: false, reason } }
     }
     opened.push(e.id)
     titles.push(e.title ?? '')

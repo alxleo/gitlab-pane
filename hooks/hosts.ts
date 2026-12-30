@@ -1,6 +1,7 @@
 // The GitLab hosts the pane talks to, and what names things on them. A host is a bare name such as `gitlab.com` or
 // `git.example.com:8443`; the pane always speaks https to it.
 import { isFilled } from './decode'
+import { commas, EMPTY, foreign, line, type ModelLine } from './model-text'
 
 import type { HostStatus } from '../types'
 
@@ -93,9 +94,5 @@ export const hostStatuses = (previous: Readonly<Record<string, HostStatus>>, rea
   Object.fromEntries(reads.map(({ host, error }) => [host, { fetchedAt: error === null ? at : (previous[host]?.fetchedAt ?? null), error }]))
 
 /** Which hosts are fresh and which stale, as `gitlab.com fresh, git.corp.com stale`; empty while there is only one host to say it of. */
-export const hostsLine = (statuses: Readonly<Record<string, HostStatus>>): string =>
-  Object.keys(statuses).length > 1
-    ? Object.entries(statuses)
-        .map(([host, { error }]) => `${host} ${error === null ? 'fresh' : 'stale'}`)
-        .join(', ')
-    : ''
+export const hostsLine = (statuses: Readonly<Record<string, HostStatus>>): ModelLine =>
+  Object.keys(statuses).length > 1 ? commas(Object.entries(statuses).map(([host, { error }]) => line`${foreign(host)} ${error === null ? 'fresh' : 'stale'}`)) : EMPTY
