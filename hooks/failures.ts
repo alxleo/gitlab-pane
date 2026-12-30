@@ -2,7 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import { isEqual } from './equal'
-import { leaderProblems, problemLines, reportedProblems, withoutLed, withoutProblem, withoutTime, withProblem } from './problems'
+import { LEADER_SOURCES, leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
+import { readRole } from './data'
 
 import type { Problems, ProblemSource } from '../types'
 
@@ -29,18 +30,6 @@ export async function record($: EngineInterface, source: ProblemSource, error: u
 export async function clear($: EngineInterface, source: ProblemSource): Promise<void> {
   if (source in (await read($, problemsAtom))) {
     await update($, problemsAtom, all => withoutProblem(all, source))
-  }
-}
-
-/**
- * A session that does not lead keeps nothing its reads as the leader failed with: it makes them no more, so nothing would
- * ever take them back, and the new leader's word on the same source would stay hidden behind them. Run at every tick, as a
- * read still out when the lease went fails after it.
- */
-export async function forgetLed($: EngineInterface, isNewRole: boolean): Promise<void> {
-  const known = await read($, problemsAtom)
-  if (!isEqual(withoutLed(known, isNewRole), known)) {
-    await update($, problemsAtom, all => withoutLed(all, isNewRole))
   }
 }
 
@@ -84,9 +73,16 @@ export function quietly($: EngineInterface, work: Promise<unknown>, source: Prob
     .catch(() => undefined)
 }
 
-/** One line per source that last failed. */
+/** What a session that follows never works for: `gitlab` is not here, as its own tick can fail too. */
+const LED_ONLY: ReadonlySet<string> = new Set([...LEADER_SOURCES.filter(source => source !== 'gitlab'), 'merged'])
+
+/**
+ * One line per source that last failed. What a session failed with while it led is left out while it follows, as the leader's
+ * word stands for it; it is kept, since a session that leads again asks only once its pace says so, and knows no better until then.
+ */
 export async function problems($: EngineInterface): Promise<string[]> {
-  const [own, told] = await Promise.all([read($, problemsAtom), read($, reportedAtom)])
+  const [all, told, role] = await Promise.all([read($, problemsAtom), read($, reportedAtom), readRole($)])
+  const own = role === 'follower' ? Object.fromEntries(Object.entries(all).filter(([source]) => !LED_ONLY.has(source))) : all
   const others = Object.fromEntries(Object.entries(told).filter(([source]) => !(source in own)))
   return [...problemLines(own), ...problemLines(others, ', reported by the session that reads GitLab')]
 }

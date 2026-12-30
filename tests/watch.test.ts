@@ -3237,7 +3237,7 @@ test("a session that reads nothing says what the leader's reads failed with, as 
   await ui.unmount()
 })
 
-test('a session that stops leading drops what its reads failed with, one that fails after the handover included, for what the new leader says', async ($, on) => {
+test('while another session leads, /gitlab says what that one failed with and not what this one did when it led, or after', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   let answer = () => {}
   const answered = new Promise<void>(resolve => {
@@ -3264,6 +3264,39 @@ test('a session that stops leading drops what its reads failed with, one that fa
   const now = await said()
   expect(now).not.toMatch(/gitlab: |usual: /u)
   expect(now).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that reads GitLab\)/u)
+
+  // The other session is gone and this one leads again. It asks for the run times only at their pace, so its last word on them stands.
+  store.delete('lease')
+  await clock.advance(4_000)
+  expect(await said()).toContain('usual: ')
+})
+
+test('a session that stops leading while GitLab is down still says so, as the reading session’s word once another leads', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const { store, panes } = engine(on, { mrs: [], isDown: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const failed = 'gitlab: gitlab.com failed: connection refused'
+  // Its pane closes and no other session leads: what it last knew is still the last thing known.
+  panes.clear()
+  await clock.advance(4_000)
+  expect(store.get('lease')).toBeUndefined()
+  expect((await gitlabCommand($)).text).toContain(failed)
+
+  // The pane is open again, and another session takes the lease. While the store has no snapshot, there is no other word for it.
+  await clock.advance(4_000)
+  const snapshot = store.get('snapshot')
+  store.delete('snapshot')
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  await clock.advance(4_000)
+  expect((await gitlabCommand($)).text).toContain(failed)
+  // The snapshot is this session's own, as the new leader has not read yet.
+  store.set('snapshot', snapshot)
+  await clock.advance(4_000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /^GitLab: /u }))?.text).toBe('GitLab: cannot be reached: check the network or VPN, then press ↻')
+  expect((await gitlabCommand($)).text).toMatch(/gitlab: gitlab\.com failed: connection refused \(.*, reported by the session that reads GitLab\)/u)
+  await ui.unmount()
 })
 
 test(

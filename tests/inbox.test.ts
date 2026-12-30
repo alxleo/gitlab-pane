@@ -713,7 +713,7 @@ test('a build that cannot be asked for is asked for again after the recheck peri
   await ui.unmount()
 })
 
-test('a session that no longer reads the inbox drops from /gitlab the build it could not ask for while it did', async ($, on) => {
+test('while another session reads GitLab, /gitlab leaves out the build this one could not ask for when it did', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const world: World = { ...emptyWorld(), merged: [merged(21, 20, { mergeCommitSha: MERGE_COMMIT })], landedErrors: 'Timeout on validation of query' }
   const kit = engine(on, world)
@@ -722,11 +722,9 @@ test('a session that no longer reads the inbox drops from /gitlab the build it c
   await clock.advance(FIRST_SYNC_MS)
   expect(await gitlabSays()).toContain('merged: g/p!21: Timeout on validation of query')
 
-  // Another session reads for all now. This one shows its inbox within a minute, whether or not that has changed.
-  for (let i = 0; i < 7; i++) {
-    kit.store.set('lease', { owner: 'other', renewedAt: clock.now() })
-    await clock.advance(10_000)
-  }
+  // Another session reads for all now.
+  kit.store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  await clock.advance(4_000)
   expect(await gitlabSays()).not.toContain('merged:')
 })
 

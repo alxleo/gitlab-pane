@@ -16,7 +16,7 @@ export const withProblem = (all: Problems, source: ProblemSource, error: unknown
 export const isAbsentOptional = (source: string, kind: FailureKind): boolean => (source === 'jira' || source === 'jira-ticket') && kind === 'not-installed'
 
 /** The sources only the session that reads GitLab works for: what it tells the others, who read nothing and so could say nothing. */
-const LEADER_SOURCES: readonly ProblemSource[] = ['gitlab', 'jira-moves', 'usual', 'avatars', 'suggested']
+export const LEADER_SOURCES: readonly ProblemSource[] = ['gitlab', 'jira-moves', 'usual', 'avatars', 'suggested']
 
 /** What the leader has last failed with, without the times, to put in the snapshot. */
 export const leaderProblems = (all: Problems): Record<string, { message: string; kind: FailureKind }> =>
@@ -25,15 +25,6 @@ export const leaderProblems = (all: Problems): Record<string, { message: string;
 /** The leader's problems as this session's list of them, stamped with when the leader last read. */
 export const reportedProblems = (shared: Readonly<Record<string, { message: string; kind: FailureKind }>>, at: number): Problems =>
   Object.fromEntries(LEADER_SOURCES.flatMap(source => (shared[source] !== undefined ? [[source, { ...shared[source], at }]] : [])))
-
-/**
- * `all` without what a session that does not lead has no word on. `gitlab` can be its own (it reads the MRs it raised, and
- * pins one), so that goes only as it takes a new role: what it failed with in the last one, no read of this one takes back.
- */
-export const withoutLed = (all: Problems, isNewRole: boolean): Problems => {
-  const led = LEADER_SOURCES.filter(source => isNewRole || source !== 'gitlab')
-  return Object.fromEntries(Object.entries(all).filter(([name]) => !led.some(source => source === name)))
-}
 
 /** `all` without the source: it worked, so whatever it last failed with is no longer true. */
 export const withoutProblem = (all: Problems, source: ProblemSource): Problems => Object.fromEntries(Object.entries(all).filter(([name]) => name !== source))

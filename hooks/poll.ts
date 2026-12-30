@@ -21,7 +21,7 @@ import {
 } from './data'
 import { refreshDetails } from './detail'
 import { Failure, together } from './failure'
-import { clear, forgetLed, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
+import { clear, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
 import { serialised } from './in-flight'
 import { leaseTick } from './lease-store'
 import { ago } from './format'
@@ -280,8 +280,15 @@ async function followTick($: EngineInterface): Promise<void> {
   const [snapshot, reads] = await Promise.all([loadSnapshot($), readReads($)])
   if (snapshot !== null && snapshot.version !== reads.adopted) {
     await adopt($, snapshot)
+  } else if (snapshot !== null) {
+    // A session that led until now drew this one as its own, and took no one's word for what failed.
+    await setReportedProblems($, snapshot.problems, snapshot.fetchedAt ?? snapshot.attemptedAt)
   }
   await followInboxTick($)
+  // This tick worked, and what the reads themselves fail with is the leader's to say, once it has shared a snapshot.
+  if (snapshot !== null) {
+    await clear($, 'gitlab')
+  }
 }
 
 /** The turn of a session that draws no pane but raised an MR: those MRs alone, slowly. */
@@ -306,12 +313,9 @@ async function watchTick($: EngineInterface, own: readonly Pinned[]): Promise<vo
  * election, tells the other sessions what it pinned, and does what its role is.
  */
 async function stepOnce($: EngineInterface): Promise<void> {
-  const [own, was] = await Promise.all([readPins($), readRole($)])
+  const own = await readPins($)
   const tick = await leaseTick($, { isDrawing: await notePaneDrawn($), raisedPins: own.filter(isRaised).length })
   await setRole($, tick.role)
-  if (tick.role !== 'leader') {
-    await forgetLed($, tick.role !== was)
-  }
   if (tick.problem !== null) {
     await record($, 'store', tick.problem)
   } else {
