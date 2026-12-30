@@ -2611,6 +2611,35 @@ test('a failed read keeps the last cards and says how old they are', async ($, o
   await ui.unmount()
 })
 
+test('/gitlab asked while a slow read is out still says what the last read failed with, until that read answers', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const fake: Fake = { mrs: [rawMr(12)], isDown: true }
+  let isHeld = false
+  let answer = () => {}
+  const answered = new Promise<void>(resolve => {
+    answer = resolve
+  })
+  const { gitlab } = engine(on, fake, {}, {}, { held: () => (isHeld ? answered : Promise.resolve()) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const failed = 'gitlab: gitlab.com failed: connection refused'
+  expect((await gitlabCommand($)).text).toContain(failed)
+  await clock.settle()
+
+  // GitLab is back, and slow: the read the next question asks for goes out and has no answer yet.
+  fake.isDown = false
+  isHeld = true
+  const asked = operations(gitlab.requests).length
+  await gitlabCommand($)
+  await clock.settle()
+  expect(operations(gitlab.requests).length).toBeGreaterThan(asked)
+  expect((await gitlabCommand($)).text).toContain(failed)
+
+  answer()
+  await clock.settle()
+  expect((await gitlabCommand($)).text).toBe('GitLab pane open')
+})
+
 test('with nothing read yet, a failing GitLab is told in a line of its own; and a poll that changed nothing writes no state', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const fake: Fake = { mrs: [], isDown: true }
