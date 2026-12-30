@@ -2450,8 +2450,11 @@ test('/gitlab opens the pane and answers in one line, never the MR list', async 
 })
 
 test('/gitlab says why the pane was not placed, scrolled, gone back from or drawn in clean words, as the pane does of its drawing', async ($, on) => {
-  const raw = 'no\u202E window\n\n  to\u0007 draw in'
-  const clean = 'no window to draw in'
+  // Longer than the 300 characters each reason is cut to.
+  const more = ' and more'.repeat(40)
+  const raw = `no\u202E window\n\n  to\u0007 draw in${more}`
+  const cut = (text: string) => `${text.slice(0, 299)}…`
+  const clean = cut(`no window to draw in${more}`)
   const clock = mock.clock(on, { now: NOW })
   let fails: 'nothing' | 'drawing' | 'scrolling' = 'nothing'
   // The drawing fails as it reads what is chosen in the pane; what the engine said of a scroll is kept as it came.
@@ -2467,7 +2470,7 @@ test('/gitlab says why the pane was not placed, scrolled, gone back from or draw
   await clock.settle()
   fails = 'drawing'
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const threw = `gitlab-pane: $.state.get: ${clean}`
+  const threw = cut(`gitlab-pane: $.state.get: no window to draw in${more}`)
   expect((await ui.find({ type: 'Text' }))?.text).toBe(`The GitLab pane failed to draw: ${threw}`)
   await ui.unmount()
 

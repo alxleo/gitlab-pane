@@ -32,8 +32,9 @@ test('hosts are bare names, home first; an address is an MR only on a host the s
   expect(redact('failed with Bearer abc123 and glpat-xyz_1 and s3cret', ['s3cret'])).toBe('failed with Bearer [token] and [token] and [token]')
 })
 
-test('several hosts are said fresh or stale on one line, a name kept in the store cleaned; one alone is not said', () => {
+test('several hosts are said fresh or stale on one line, a name kept in the store cleaned and cut; one alone is not said', () => {
   const answered = { fetchedAt: 1, error: null }
   expect(hostsLine({ 'gitlab.com': answered })).toBe('')
   expect(hostsLine({ 'gitlab.com': answered, 'git.corp\u202E.com\n': { fetchedAt: null, error: 'boom' } })).toBe('gitlab.com fresh, git.corp.com stale')
+  expect(hostsLine({ 'gitlab.com': answered, ['h'.repeat(90)]: answered })).toBe(`gitlab.com fresh, ${'h'.repeat(79)}… fresh`)
 })
