@@ -3237,6 +3237,53 @@ test("a session that reads nothing says what the leader's reads failed with, as 
   await ui.unmount()
 })
 
+test('a session that stops leading drops what its reads failed with, one that fails after the handover included, for what the new leader says', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let answer = () => {}
+  const answered = new Promise<void>(resolve => {
+    answer = resolve
+  })
+  const fake: Fake = { mrs: [rawMr(12)], isDown: false }
+  const world = { held: (operation: string) => (operation === 'Usual' ? answered : Promise.resolve()), glitch: (operation: string) => (operation === 'Usual' ? 503 : undefined) }
+  const { store } = engine(on, fake, {}, {}, world)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  fake.isDown = true
+  await clock.advance(60_000)
+  const said = async () => (await gitlabCommand($)).text
+  expect(await said()).toContain('gitlab: gitlab.com failed: connection refused')
+
+  // Another session leads now, whose reads work but for the pictures; this one's run times were still out, and fail.
+  const leads = () => store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  leads()
+  store.set('snapshot', snapshotOf([sharedCard(12)], 'other', clock.now(), { problems: { avatars: { kind: 'network', message: '1 picture could not be fetched' } } }))
+  await clock.advance(4_000)
+  answer()
+  await clock.advance(4_000)
+  leads()
+  const now = await said()
+  expect(now).not.toMatch(/gitlab: |usual: /u)
+  expect(now).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that reads GitLab\)/u)
+})
+
+test(
+  'once no MR is open, /gitlab no longer says that the run times or the tickets of those that were could not be read',
+  { options: { jiraUrl: 'https://jira.example.com/' } },
+  async ($, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const fake: Fake = { mrs: [rawMr(12)], isDown: false, jiraDown: 'statuses' }
+    engine(on, fake, {}, {}, { glitch: operation => (operation === 'Usual' ? 503 : undefined) })
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    await clock.settle()
+    const before = (await gitlabCommand($)).text
+    expect(before).toMatch(/usual: .*503/u)
+    expect(before).toMatch(/· jira: /u)
+    fake.mrs = [rawMr(12, { state: 'merged', updatedAt: stamp(clock) })]
+    await clock.advance(2 * 60_000)
+    expect((await gitlabCommand($)).text).toBe('GitLab pane open')
+  }
+)
+
 test('an MR another session raised and this one only watches still has its failure reason fetched, and wakes no one here', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const fake: Fake = {

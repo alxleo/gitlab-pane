@@ -26,6 +26,15 @@ export const leaderProblems = (all: Problems): Record<string, { message: string;
 export const reportedProblems = (shared: Readonly<Record<string, { message: string; kind: FailureKind }>>, at: number): Problems =>
   Object.fromEntries(LEADER_SOURCES.flatMap(source => (shared[source] !== undefined ? [[source, { ...shared[source], at }]] : [])))
 
+/**
+ * `all` without what a session that does not lead has no word on. `gitlab` can be its own (it reads the MRs it raised, and
+ * pins one), so that goes only as it takes a new role: what it failed with in the last one, no read of this one takes back.
+ */
+export const withoutLed = (all: Problems, isNewRole: boolean): Problems => {
+  const led = LEADER_SOURCES.filter(source => isNewRole || source !== 'gitlab')
+  return Object.fromEntries(Object.entries(all).filter(([name]) => !led.some(source => source === name)))
+}
+
 /** `all` without the source: it worked, so whatever it last failed with is no longer true. */
 export const withoutProblem = (all: Problems, source: ProblemSource): Problems => Object.fromEntries(Object.entries(all).filter(([name]) => name !== source))
 

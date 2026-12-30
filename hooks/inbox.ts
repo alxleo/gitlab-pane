@@ -201,6 +201,8 @@ export async function followInbox($: EngineInterface): Promise<number | null> {
     return null
   }
   await applyInbox($, snapshot)
+  // Only the session that reads the inbox asks for what landed: what this one failed with while it did, no ask of its own takes back.
+  await clear($, 'merged')
   return snapshot.at
 }
 

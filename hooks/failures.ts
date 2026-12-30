@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import { isEqual } from './equal'
-import { leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
+import { leaderProblems, problemLines, reportedProblems, withoutLed, withoutProblem, withoutTime, withProblem } from './problems'
 
 import type { Problems, ProblemSource } from '../types'
 
@@ -29,6 +29,18 @@ export async function record($: EngineInterface, source: ProblemSource, error: u
 export async function clear($: EngineInterface, source: ProblemSource): Promise<void> {
   if (source in (await read($, problemsAtom))) {
     await update($, problemsAtom, all => withoutProblem(all, source))
+  }
+}
+
+/**
+ * A session that does not lead keeps nothing its reads as the leader failed with: it makes them no more, so nothing would
+ * ever take them back, and the new leader's word on the same source would stay hidden behind them. Run at every tick, as a
+ * read still out when the lease went fails after it.
+ */
+export async function forgetLed($: EngineInterface, isNewRole: boolean): Promise<void> {
+  const known = await read($, problemsAtom)
+  if (!isEqual(withoutLed(known, isNewRole), known)) {
+    await update($, problemsAtom, all => withoutLed(all, isNewRole))
   }
 }
 

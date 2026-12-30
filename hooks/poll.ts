@@ -21,7 +21,7 @@ import {
 } from './data'
 import { refreshDetails } from './detail'
 import { Failure, together } from './failure'
-import { clear, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
+import { clear, forgetLed, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
 import { serialised } from './in-flight'
 import { leaseTick } from './lease-store'
 import { ago } from './format'
@@ -306,9 +306,12 @@ async function watchTick($: EngineInterface, own: readonly Pinned[]): Promise<vo
  * election, tells the other sessions what it pinned, and does what its role is.
  */
 async function stepOnce($: EngineInterface): Promise<void> {
-  const own = await readPins($)
+  const [own, was] = await Promise.all([readPins($), readRole($)])
   const tick = await leaseTick($, { isDrawing: await notePaneDrawn($), raisedPins: own.filter(isRaised).length })
   await setRole($, tick.role)
+  if (tick.role !== 'leader') {
+    await forgetLed($, tick.role !== was)
+  }
   if (tick.problem !== null) {
     await record($, 'store', tick.problem)
   } else {
