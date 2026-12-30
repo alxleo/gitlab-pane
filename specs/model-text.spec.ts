@@ -41,6 +41,10 @@ test('the model reads who and where, never the comment itself, and a job name as
   // Variation selectors smuggle a byte each behind a visible letter; Hangul fillers are blank letters.
   expect(foreign('lint\u{E0139}\u{E0137}\uFE0F')).toBe('lint')
   expect(foreign('x\u3164\u115F y\uFFA0')).toBe('x y')
+  // So do the grapheme joiner, two Khmer vowels and the Mongolian selectors, which are marks.
+  expect(foreign('l\u034Fi\u17B4n\u17B5t\u180B\u180C\u180D\u180F')).toBe('lint')
+  // And the code points Unicode keeps for more of them, which no list of today's characters names.
+  expect(foreign('li\u2065n\u{E0080}t')).toBe('lint')
   expect([refused, said, forged]).toEqual([[true, true, true, true], [false, false, false], false])
 })
 
@@ -69,7 +73,7 @@ test('foreign text is one line without control or bidi characters, within its ro
   fc.assert(
     fc.property(textArb, fc.integer({ min: 1, max: 120 }), (text, room) => {
       const out = foreign(text, room)
-      expect(out).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}ㅤᅟᅠﾠ]/u)
+      expect(out).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u)
       expect(out).not.toMatch(/\s\s|[^\S ]/u)
       // Within `room` characters as a person counts them, and within `room` UTF-16 units, which is what a budget counts.
       expect(cut(out, room, Number.POSITIVE_INFINITY)).toBe(out)
