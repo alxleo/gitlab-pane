@@ -3253,7 +3253,7 @@ test("a session that reads nothing says what the leader's reads failed with, as 
   const clock = mock.clock(on, { now: NOW })
   const { store } = engine(on, { mrs: [], isDown: false })
   store.set('lease', { owner: 'other', renewedAt: NOW })
-  const down = { kind: 'network' as const, message: 'gitlab.com failed: connection refused' }
+  const down = { kind: 'network' as const, message: 'gitlab.com failed: connection refused', at: NOW - 754_000 }
   store.set('snapshot', snapshotOf([], 'other', NOW, { outcomes: [{ host: HOST, error: down.message }], error: down.message, problems: { gitlab: down } }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await clock.advance(4_000)
@@ -3261,8 +3261,8 @@ test("a session that reads nothing says what the leader's reads failed with, as 
   // Nothing has been read, so the pane says what to do about it, as it does in the session that tried.
   expect((await ui.find({ type: 'Text', text: /^GitLab: /u }))?.text).toBe('GitLab: cannot be reached: check the network or VPN, then press ↻')
   const answer = await gitlabCommand($)
-  expect(answer.text).toContain('gitlab: gitlab.com failed: connection refused (')
-  expect(answer.text).toContain(', reported by the session that reads GitLab)')
+  const failedAt = new Date(down.at).toISOString().slice(11, 19)
+  expect(answer.text).toContain(`gitlab: gitlab.com failed: connection refused (${failedAt} UTC, reported by the session that reads GitLab)`)
   await ui.unmount()
 })
 
@@ -3298,6 +3298,77 @@ test('while another session leads, /gitlab says what that one failed with and no
   store.delete('lease')
   await clock.advance(4_000)
   expect(await said()).toContain('usual: ')
+})
+
+test('once no session leads, what the last one that did reported is no longer listed', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const { store, panes } = engine(on, { mrs: [], isDown: false })
+  store.set('lease', { owner: 'other', renewedAt: NOW })
+  store.set('snapshot', snapshotOf([], 'other', NOW, { problems: { avatars: { kind: 'network', message: '1 picture could not be fetched', at: NOW } } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(4_000)
+  // Its own pane closes, and it still takes the leader's word while there is one.
+  panes.clear()
+  await clock.advance(4_000)
+  const said = async () => (await gitlabCommand($)).text
+  expect(await said()).toContain('avatars: 1 picture could not be fetched')
+  panes.clear()
+  store.delete('lease')
+  await clock.advance(4_000)
+  expect(await said()).not.toContain('avatars: ')
+})
+
+test('a session left to look after its own MR says what the last leader reported until its own read answers, then only what that found', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let answer = () => {}
+  const answered = new Promise<void>(resolve => {
+    answer = resolve
+  })
+  const fake: Fake = { mrs: [rawMr(12)], isDown: false }
+  let isHeld = false
+  const { store, panes } = engine(on, fake, {}, {}, { held: () => (isHeld ? answered : Promise.resolve()) })
+  store.set('lease', { owner: 'other', renewedAt: NOW })
+  const down = { kind: 'network' as const, message: 'gitlab.com failed: connection refused', at: NOW }
+  store.set('snapshot', snapshotOf([sharedCard(12)], 'other', NOW, { problems: { gitlab: down } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await raise($)
+  await clock.advance(4_000)
+  isHeld = true
+  panes.clear()
+  store.delete('lease')
+  await clock.advance(4_000)
+  // `/gitlab` opens the pane again, so it is closed again for the session to stay one that draws nothing.
+  expect((await gitlabCommand($)).text).toContain('gitlab: gitlab.com failed: connection refused')
+  panes.clear()
+  answer()
+  await clock.advance(4_000)
+  expect((await gitlabCommand($)).text).not.toContain('gitlab: ')
+})
+
+test('a session whose own read is not due yet still says what the last leader reported', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const { store, panes, gitlab } = engine(on, { mrs: [rawMr(12)], isDown: false })
+  const leads = (over: Partial<ReadResult> = {}) => {
+    store.set('lease', { owner: 'other', renewedAt: clock.now() })
+    store.set('snapshot', snapshotOf([sharedCard(12)], 'other', clock.now(), over))
+  }
+  const loses = async () => {
+    panes.clear()
+    store.delete('lease')
+    await clock.advance(4_000)
+  }
+  leads()
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await raise($)
+  await clock.advance(4_000)
+  // Nobody leads, so it reads its own MR; then another session leads and finds GitLab down, and is gone before the next such read is due.
+  await loses()
+  leads({ problems: { gitlab: { kind: 'network', message: 'gitlab.com failed: connection refused', at: clock.now() } } })
+  await clock.advance(4_000)
+  const asked = gitlab.requests.length
+  await loses()
+  expect((await gitlabCommand($)).text).toContain('gitlab: gitlab.com failed: connection refused')
+  expect(gitlab.requests.length).toBe(asked)
 })
 
 test('a session that stops leading while GitLab is down still says so, as the reading session’s word once another leads', async ($, on) => {

@@ -19,13 +19,16 @@ export const isAbsentOptional = (source: string, kind: FailureKind): boolean => 
 /** The sources only the session that reads GitLab works for: what it tells the others, who read nothing and so could say nothing. */
 export const LEADER_SOURCES: readonly ProblemSource[] = ['gitlab', 'jira-moves', 'usual', 'avatars', 'suggested']
 
-/** What the leader has last failed with, without the times, to put in the snapshot. */
-export const leaderProblems = (all: Problems): Record<string, { message: string; kind: FailureKind }> =>
-  Object.fromEntries(LEADER_SOURCES.flatMap(source => (all[source] !== undefined ? [[source, { message: all[source].message, kind: all[source].kind }]] : [])))
+/** A failure as the leader tells it to the others; one on an older version does not say when it was. */
+export type SharedProblem = { message: string; kind: FailureKind; at?: number }
 
-/** The leader's problems as this session's list of them, stamped with when the leader last read. */
-export const reportedProblems = (shared: Readonly<Record<string, { message: string; kind: FailureKind }>>, at: number): Problems =>
-  Object.fromEntries(LEADER_SOURCES.flatMap(source => (shared[source] !== undefined ? [[source, { ...shared[source], at }]] : [])))
+/** What the leader has last failed with, to put in the snapshot. */
+export const leaderProblems = (all: Problems): Record<string, SharedProblem> =>
+  Object.fromEntries(LEADER_SOURCES.flatMap(source => (all[source] !== undefined ? [[source, all[source]]] : [])))
+
+/** The leader's problems as this session's list of them; one that does not say when it was is stamped with `readAt`, when the leader last read. */
+export const reportedProblems = (shared: Readonly<Record<string, SharedProblem>>, readAt: number): Problems =>
+  Object.fromEntries(LEADER_SOURCES.flatMap(source => (shared[source] !== undefined ? [[source, { at: readAt, ...shared[source] }]] : [])))
 
 /** `all` without the source: it worked, so whatever it last failed with is no longer true. */
 export const withoutProblem = (all: Problems, source: ProblemSource): Problems => Object.fromEntries(Object.entries(all).filter(([name]) => name !== source))
@@ -47,7 +50,7 @@ export const problemLines = (all: Problems, note = EMPTY): ModelLine[] =>
     .map(([source, { message, at }]) => line`${foreign(source)}: ${foreign(message, PROBLEM_ROOM)} (${foreign(new Date(at).toISOString().slice(11, 19))} UTC${note})`)
 
 /** A problem without the time it was last seen at, to tell whether it is the same failure again. */
-export function withoutTime(problem: Problems[ProblemSource]): Omit<NonNullable<Problems[ProblemSource]>, 'at'> | undefined {
+export function withoutTime(problem: SharedProblem | undefined): Omit<SharedProblem, 'at'> | undefined {
   if (problem === undefined) {
     return undefined
   }

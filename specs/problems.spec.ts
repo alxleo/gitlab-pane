@@ -23,7 +23,9 @@ test('what only the session that reads GitLab works for is told to the others, a
   const all = { gitlab: failed, 'jira-moves': failed, usual: failed, avatars: failed, suggested: failed, jira: failed, inbox: failed, pane: failed }
   const told = leaderProblems(all)
   expect(Object.keys(told)).toEqual(['gitlab', 'jira-moves', 'usual', 'avatars', 'suggested'])
-  expect(reportedProblems(told, 9).suggested).toEqual({ message: 'boom', kind: 'failed', at: 9 })
+  // With the time it failed at, not when the leader last read; a leader on an older version tells no time, and is given that one.
+  expect(reportedProblems(told, 9).suggested).toEqual({ message: 'boom', kind: 'failed', at: 5 })
+  expect(reportedProblems({ suggested: { message: 'boom', kind: 'failed' } }, 9).suggested?.at).toBe(9)
 })
 
 test('a problem is one clean line whatever GitLab wrote in it, and names every one of sixty repos that failed', () => {
