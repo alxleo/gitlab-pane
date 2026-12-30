@@ -3320,6 +3320,36 @@ test('a session that takes over the reading says what the one before it reported
   expect((await gitlabCommand($)).text).toBe('GitLab pane open')
 })
 
+test('a session that leads again forgets what the one between reported, though its own read finds nothing changed', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let isDown = true
+  const { store } = engine(on, { mrs: [rawMr(12)], isDown: false }, {}, {}, { glitch: operation => (operation === 'Usual' && isDown ? 503 : undefined) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await clock.advance(2 * 60_000)
+  const own = readSnapshot(store.get('snapshot'))
+  expect(own?.problems.usual).toBeDefined()
+
+  // Another session leads until the run times are due again, and shares the same cards and the same failure.
+  for (let passed = 0; passed <= USUAL_EVERY_MS; passed += 30_000) {
+    store.set('lease', { owner: 'other', renewedAt: clock.now() })
+    await clock.advance(30_000)
+  }
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  const version = `${clock.now()}-other`
+  store.set('snapshot', { ...own, by: 'other', version, fetchedAt: clock.now(), attemptedAt: clock.now() })
+  await clock.advance(4_000)
+
+  // It is gone, and the run times can be read: this session's own read has them, and nothing it draws from changed.
+  isDown = false
+  store.delete('lease')
+  await clock.advance(4_000)
+  await gitlabCommand($)
+  await clock.settle()
+  expect(readSnapshot(store.get('snapshot'))).toMatchObject({ version })
+  expect((await gitlabCommand($)).text).toBe('GitLab pane open')
+})
+
 test('once no session leads, what the last one that did reported is no longer listed', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const { store, panes } = engine(on, { mrs: [], isDown: false })
