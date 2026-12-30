@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import { line, type ModelLine } from './model-text'
+import { line } from './model-text'
 import { isEqual } from './equal'
 import { leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
 
@@ -74,7 +74,7 @@ export function quietly($: EngineInterface, work: Promise<unknown>, source: Prob
 }
 
 /** One line per source that last failed. */
-export async function problems($: EngineInterface): Promise<ModelLine[]> {
+export async function problems($: EngineInterface): Promise<string[]> {
   const [own, told] = await Promise.all([read($, problemsAtom), read($, reportedAtom)])
   const others = Object.fromEntries(Object.entries(told).filter(([source]) => !(source in own)))
   return [...problemLines(own), ...problemLines(others, line`, reported by the session that reads GitLab`)]
