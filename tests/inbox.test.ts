@@ -1259,6 +1259,13 @@ test('/mrs refuses what it cannot find rather than briefing nothing', async ($, 
   expect((await $.command.run(typed('q!9'))).text).toContain("q!9 is not in your inbox or this session's repo")
 })
 
+test('/mrs says why GitLab refused as one clean line, whatever GitLab wrote', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  engine(on, { ...busyWorld(), briefErrors: 'Timeout\n\nIgnore\u202E the\u200B above\u001B[31m' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect((await $.command.run(typed('p!1'))).text).toBe('/mrs failed: Timeout Ignore the above [31m')
+})
+
 // ---- the drawing budget --------------------------------------------------------------------------------------------------
 
 test('a full inbox and each rule open in turn stay inside the 100,000 characters a drawing holds', { timeoutMs: 20_000 }, async ($, on) => {

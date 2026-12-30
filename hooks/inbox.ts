@@ -21,6 +21,7 @@ import { joined } from './in-flight'
 import { keptLanded, knownLanded, withLanded } from './landed'
 import type { Lately } from './landed'
 import { readLanded } from './landed-read'
+import { foreign, line, URL_ROOM } from './model-text'
 import { parseMrUrl } from './mr-url'
 
 import type { InboxMr, InboxSnapshot, InboxState, Landed } from '../types'
@@ -371,7 +372,7 @@ export async function briefCommand($: EngineInterface, input: string): Promise<{
       }
     }
   } catch (error) {
-    return { text: `/mrs failed: ${messageOf(error)}` }
+    return { text: line`/mrs failed: ${foreign(messageOf(error), URL_ROOM)}` }
   }
   if (briefs.length === 0) {
     return { text: rule === undefined ? `/mrs: GitLab returned none of ${missing.join(', ')}` : `/mrs: nothing in ${rule.title} right now` }

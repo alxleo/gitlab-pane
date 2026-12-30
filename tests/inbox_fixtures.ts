@@ -51,6 +51,8 @@ export type World = {
   isOlder?: boolean
   /** GitLab answers the review queue with these errors and no data, as it does when it times a document out. */
   queueErrors?: string
+  /** GitLab answers the brief of any MR with these errors and no data. */
+  briefErrors?: string
   /** GitLab answers the `Landed` document with these errors and no data. */
   landedErrors?: string
 }
@@ -228,7 +230,10 @@ export const inboxAnswers = (
   InboxAuthored: () => ({ data: { currentUser: { username: world.user, opened: { nodes: world.opened }, merged: { nodes: world.merged } } } }),
   InboxFollowUser: variables => ({ data: { currentUser: { username: world.user }, user: world.followed[`@${variables.username}`] ?? null } }),
   InboxFollowProject: variables => ({ data: { currentUser: { username: world.user }, project: world.followed[variables.path] ?? null } }),
-  InboxBrief: variables => ({ data: { project: { mergeRequest: world.briefs[`${variables.path}!${variables.iid}`] ?? null } } }),
+  InboxBrief: variables =>
+    world.briefErrors !== undefined
+      ? { errors: [{ message: world.briefErrors }] }
+      : { data: { project: { mergeRequest: world.briefs[`${variables.path}!${variables.iid}`] ?? null } } },
   // The ten newest pipelines of the commit on that branch alone (a commit also has the pipelines of the branches it was on), and
   // the ten newest of those a schedule started.
   Landed: ({ path, sha, ref }) => {
