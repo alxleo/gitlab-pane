@@ -35140,7 +35140,7 @@ var forModel = (row) => ({
   blocker: row.blocker !== null ? foreign(row.blocker.text) : null,
   move: row.verdict?.move?.label ?? null
 });
-var failed2 = (error51) => ({ isError: true, content: [{ type: "text", text: messageOf(error51) }] });
+var failed2 = (error51) => ({ isError: true, content: [{ type: "text", text: foreign(messageOf(error51), URL_ROOM) }] });
 function createServer({ html, connectTo = connect, now = Date.now }) {
   const uri = panelUri(html);
   const server = new McpServer(

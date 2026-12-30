@@ -234,6 +234,8 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
   if (snapshot.version !== (await readReads($)).adopted) {
     await adopt($, snapshot, true)
   } else {
+    // This session has now read for itself, as in `adopt`: what the last leader told is no longer the last thing known.
+    await setReportedProblems($, {}, 0)
     quietly($, refreshDetails($))
   }
   afterRead(
