@@ -16,10 +16,10 @@ export const NAME_ROOM = 80
 export const URL_ROOM = 300
 
 /**
- * Characters that draw nothing but are not format characters, so `\p{Cf}` keeps them: variation selectors (marks, which
- * can carry a byte each after a visible letter) and the Hangul fillers (letters).
+ * Format characters, and those Unicode says draw nothing though they are none: variation selectors (marks, which can carry
+ * a byte each after a visible letter), Mongolian and Khmer ones, the grapheme joiner and the Hangul fillers (letters).
  */
-const INVISIBLE = /[\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u{115F}\u{1160}\u{3164}\u{FFA0}]/gu
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
 
 /**
  * A foreign value as one line: control, format and invisible characters (bidi overrides, zero-width marks, variation
@@ -27,9 +27,8 @@ const INVISIBLE = /[\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u{115F}\u{1160}\u{3164}
  * and at `room` UTF-16 units, so a cut never leaves half of a flag and a letter's marks never lengthen a line.
  */
 export function foreign(text: string, room = NAME_ROOM): ModelLine {
-  // Format characters go first: removed after the whitespace is joined, one between two spaces would leave a double space.
+  // Invisible characters go first: removed after the whitespace is joined, one between two spaces would leave a double space.
   const flat = text
-    .replace(/\p{Cf}/gu, '')
     .replace(INVISIBLE, '')
     .replace(/[\p{Cc}\p{Z}\s]+/gu, ' ')
     .trim()
