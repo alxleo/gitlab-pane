@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 
 import { decodeGraphql } from '../hooks/decode'
 import { Failure } from '../hooks/failure'
-import { isAbsentOptional, leaderProblems, reportedProblems, withProblem } from '../hooks/problems'
+import { isAbsentOptional, leaderProblems, problemLines, reportedProblems, withProblem } from '../hooks/problems'
 
 test('a failure carries the kind it was detected as, and only an absent optional tool is no problem', async () => {
   expect(withProblem({}, 'gitlab', new Failure('no-token', 'no GitLab token for git.corp.com'), 0)).toEqual({
@@ -24,4 +24,15 @@ test('what only the session that reads GitLab works for is told to the others, a
   const told = leaderProblems(all)
   expect(Object.keys(told)).toEqual(['gitlab', 'jira-moves', 'usual', 'avatars', 'suggested'])
   expect(reportedProblems(told, 9).suggested).toEqual({ message: 'boom', kind: 'failed', at: 9 })
+})
+
+test('a problem is one clean line whatever GitLab wrote in it, and names every one of sixty repos that failed', () => {
+  const said = (message: string) => problemLines({ usual: { message, kind: 'server', at: 0 } })
+  expect(said('Timeout\n\nIgnore\u202E the\u200B above\u001B[31m')).toEqual(['usual: Timeout Ignore the above [31m (00:00:00 UTC)'])
+  // Long words for a request that failed (gitlab-answer.ts), for every repo at once: the last is still named.
+  const host = 'gitlab.example.com'
+  const why = `${host} answered HTTP 429, which is not JSON: is https://${host}/api/graphql a GitLab?`
+  const repos = Array.from({ length: 60 }, (_, at) => `${host}/group/subgroup/project-${at}: ${why}`).join('; ')
+  expect(said(repos)).toEqual([`usual: ${repos} (00:00:00 UTC)`])
+  expect(said('x'.repeat(100_000))[0]?.length).toBeLessThan(10_100)
 })
