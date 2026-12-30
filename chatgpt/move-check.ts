@@ -13,15 +13,31 @@ import type { RowModel } from '../hooks/pane-model.ts'
 import { undefinedField } from '../tests/gitlab_fake.ts'
 import { fakeGitLab } from './fake.ts'
 import { connect, openMrs } from './read.ts'
+import type { GitLab } from './read.ts'
 import { panelHtml } from './panel-build.ts'
 import { metaString, outcomeIn, panelIn, rowsOf } from './result.ts'
 import { createServer } from './server.ts'
 
+/** A client of a server that reads `to`. */
+async function clientOf(to: GitLab): Promise<Client> {
+  const made = new Client({ name: 'check', version: '0' })
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await createServer({ html: await panelHtml(), connectTo: () => to }).connect(serverSide)
+  await made.connect(clientSide)
+  return made
+}
+
 const gitlab = fakeGitLab()
-const client = new Client({ name: 'check', version: '0' })
-const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-await createServer({ html: await panelHtml(), connectTo: () => gitlab }).connect(serverSide)
-await client.connect(clientSide)
+const client = await clientOf(gitlab)
+// A GitLab that refuses every request in words of its own, longer than the 300 characters the model is given.
+const MORE = ' and more'.repeat(40)
+const refusing = await clientOf(
+  connect('gitlab.example.com', {
+    token: 'made-up',
+    source: 'the environment',
+    send: async () => ({ status: 422, text: async () => JSON.stringify({ message: `not\n\n\u202Ein\u0007 this group${MORE}` }) }),
+  })
+)
 
 const moveOf = (row: RowModel | undefined) => row?.verdict?.move ?? null
 const press = (key: string, does: 'arm' | 'make') => client.callTool({ name: 'press_move', arguments: { key, kind: 'merge', does } })
@@ -87,9 +103,15 @@ try {
     'none has a verdict'
   )
 
+  // What GitLab says of a failed read reaches the model as one clean line.
+  const refused = await refusing.callTool({ name: 'list_my_mrs', arguments: {} })
+  assert.equal(refused.isError, true)
+  const clean = `gitlab.example.com answered HTTP 422: not in this group${MORE}`
+  assert.deepEqual(refused.content, [{ type: 'text', text: `${clean.slice(0, 299)}…` }])
+
   console.log(
-    `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing; a host with no merge checks still lists its MRs`
+    `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing; a host with no merge checks still lists its MRs; a failed read is said in one clean line`
   )
 } finally {
-  await client.close()
+  await Promise.all([client.close(), refusing.close()])
 }
