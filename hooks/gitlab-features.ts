@@ -4,6 +4,16 @@ import type { RawResponse } from './gitlab-request'
 
 import type { HostFeatures } from '../types'
 
+/** What a host is taken to have until it says it lacks a field. */
+export const ALL_FEATURES: HostFeatures = {
+  hasMergeVerdict: true,
+  hasReviewStates: true,
+  hasTodoEntity: true,
+  hasDiffLines: true,
+  hasCommentFilter: true,
+  hasSuggestedApprovers: true,
+}
+
 /**
  * Which features a host lacks, from the answer it gave: GitLab validates a whole document and says, for each field its
  * schema does not have, `undefinedField` with the type and field in the error's `extensions` (never read from the message),

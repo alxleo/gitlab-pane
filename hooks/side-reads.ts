@@ -52,6 +52,11 @@ export async function readJira($: EngineInterface, rows: readonly MrCard[], now:
     return
   }
   const keys = [...new Set(rows.map(row => ticketOf(row.title)).filter(key => key !== null))]
+  if (keys.length === 0) {
+    // No pass is made over no ticket, so none would take back what the last one failed with.
+    await clear($, 'jira')
+    return
+  }
   const reads = await readReads($)
   if (!isPassDue(keys, { at: reads.ticketsAt, asked: reads.ticketsAsked }, TICKETS_EVERY_MS, now)) {
     return
@@ -105,6 +110,11 @@ export function ensureTicket($: EngineInterface, key: string): Promise<void> {
 function readUsualTimes($: EngineInterface, rows: readonly MrCard[], now: number): Promise<void> {
   return joined('usual', async () => {
     const projects = [...new Map(rows.map(row => [row.project, row])).values()]
+    if (projects.length === 0) {
+      // As for the tickets: with no MR open, no pass would take back what the last one failed with.
+      await clear($, 'usual')
+      return
+    }
     const [known, reads] = await Promise.all([readUsualKnown($), readReads($)])
     const keys = projects.map(row => row.project)
     if (!isPassDue(keys, { at: reads.usualAt, asked: reads.usualAsked }, USUAL_EVERY_MS, now)) {

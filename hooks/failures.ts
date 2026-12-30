@@ -1,8 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
+import { line } from './model-text'
 import { isEqual } from './equal'
-import { leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
+import { LEADER_SOURCES, leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
+import { readRole } from './data'
 
 import type { Problems, ProblemSource } from '../types'
 
@@ -72,9 +74,16 @@ export function quietly($: EngineInterface, work: Promise<unknown>, source: Prob
     .catch(() => undefined)
 }
 
-/** One line per source that last failed. */
+/** What a session that follows never works for: `gitlab` is not here, as its own tick can fail too. */
+const LED_ONLY: ReadonlySet<string> = new Set([...LEADER_SOURCES.filter(source => source !== 'gitlab'), 'merged'])
+
+/**
+ * One line per source that last failed. What a session failed with while it led is left out while it follows, as the leader's
+ * word stands for it; it is kept, since a session that leads again asks only once its pace says so, and knows no better until then.
+ */
 export async function problems($: EngineInterface): Promise<string[]> {
-  const [own, told] = await Promise.all([read($, problemsAtom), read($, reportedAtom)])
+  const [all, told, role] = await Promise.all([read($, problemsAtom), read($, reportedAtom), readRole($)])
+  const own = role === 'follower' ? Object.fromEntries(Object.entries(all).filter(([source]) => !LED_ONLY.has(source))) : all
   const others = Object.fromEntries(Object.entries(told).filter(([source]) => !(source in own)))
-  return [...problemLines(own), ...problemLines(others, ', reported by the session that reads GitLab')]
+  return [...problemLines(own), ...problemLines(others, line`, reported by the session that reads GitLab`)]
 }

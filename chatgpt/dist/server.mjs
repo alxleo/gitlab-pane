@@ -33300,6 +33300,14 @@ function documentOf(operation, family) {
 }
 
 // hooks/gitlab-features.ts
+var ALL_FEATURES = {
+  hasMergeVerdict: true,
+  hasReviewStates: true,
+  hasTodoEntity: true,
+  hasDiffLines: true,
+  hasCommentFilter: true,
+  hasSuggestedApprovers: true
+};
 function missingFeatures(response) {
   return (response.errors ?? []).flatMap((error51) => {
     const { code, typeName, fieldName, name, argumentName } = error51.extensions ?? {};
@@ -34938,6 +34946,7 @@ var slimChecks = (checks) => {
   const passed2 = checks.find((check2) => check2.status === "success");
   return [...checks.filter((check2) => ["failed", "warning", "checking", "unknown"].includes(check2.status)), ...passed2 !== void 0 ? [passed2] : []];
 };
+var slimVerdicts = (verdicts) => new Map([...verdicts].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]));
 function sharedReviewers(card) {
   const asked = card.reviewers.filter((reviewer) => !reviewer.isBot && reviewer.username !== card.author);
   const awaited = asked.filter(isAwaited);
@@ -35054,7 +35063,7 @@ function connect(host, through = { ...tokenFor(host), send: fetch }) {
   };
 }
 async function openMrs(gitlab) {
-  let features = { hasMergeVerdict: true, hasReviewStates: true, hasTodoEntity: true, hasDiffLines: true, hasCommentFilter: true, hasSuggestedApprovers: true };
+  let features = ALL_FEATURES;
   let authored = await gitlab.graphql(authoredQuery(features, { kind: "open" }));
   const lacking = missingFeatures(authored);
   if (lacking.length > 0) {
@@ -35078,7 +35087,7 @@ async function openMrs(gitlab) {
   return cardsFrom(gitlab.host, authored, judged, singles.flat(), withoutJobs);
 }
 function cardsFrom(host, authored, judged, singles = [], withoutJobs = /* @__PURE__ */ new Set()) {
-  const verdicts = judged === null ? null : new Map([...judged].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]));
+  const verdicts = judged === null ? null : slimVerdicts(judged);
   const fetched = listedMrs(authored).map((raw2) => slimCard(toCard(host, raw2)));
   return mergeReads({ scope: "open", base: [], fetched, singles, pinned: /* @__PURE__ */ new Set(), verdicts, withoutJobs });
 }

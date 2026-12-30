@@ -2,6 +2,7 @@
 // (a file all sessions rewrite whole, capped at 4 MiB) and through `$.state`, and a card is kept to what a row and a wake
 // say. What only an MR's page says (the description, the threads' words, the jobs that neither failed nor wait) is read
 // again for the one MR the person opens: `withDetail` puts it back. Pure.
+import type { GitLabVerdict } from './ask-merge-status'
 import { isAwaited } from './face-model'
 import { excerpt } from './format'
 import { cleanBody } from './mr-card'
@@ -27,13 +28,17 @@ const SHARED_KEPT = 3
  * The checks a row reads: those that fail, warn or are still being made, and one that passed, which is all that tells a
  * merge that can go ahead; the rest say nothing a row shows.
  */
-export const slimChecks = (checks: MergeStatus | null): MergeStatus | null => {
+const slimChecks = (checks: MergeStatus | null): MergeStatus | null => {
   if (checks === null) {
     return null
   }
   const passed = checks.find(check => check.status === 'success')
   return [...checks.filter(check => ['failed', 'warning', 'checking', 'unknown'].includes(check.status)), ...(passed !== undefined ? [passed] : [])]
 }
+
+/** GitLab's merge verdicts, each with only the checks a row reads. */
+export const slimVerdicts = (verdicts: ReadonlyMap<string, GitLabVerdict>): Map<string, GitLabVerdict> =>
+  new Map([...verdicts].map(([key, verdict]) => [key, { ...verdict, checks: slimChecks(verdict.checks) ?? verdict.checks }]))
 
 /**
  * The reviewers a shared card keeps, each of whom is on the card as a person: every review asked for that has no verdict
