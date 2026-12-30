@@ -14,7 +14,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { OpenAIUiToolMetadata } from '@openai/mcp-extensions'
 import { z } from 'zod'
 
-import { foreign } from '../hooks/model-text.ts'
+import { foreign, URL_ROOM } from '../hooks/model-text.ts'
 import type { RowModel } from '../hooks/pane-model.ts'
 import type { MrCard, Pressed } from '../types/index.d.ts'
 import { Failure, messageOf } from '../hooks/failure.ts'
@@ -42,7 +42,8 @@ const forModel = (row: RowModel) => ({
   move: row.verdict?.move?.label ?? null,
 })
 
-const failed = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: messageOf(error) }] })
+/** A failure as the model reads it. An error's words can be GitLab's, so they too pass through `foreign`. */
+const failed = (error: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: foreign(messageOf(error), URL_ROOM) }] })
 
 /**
  * The server around a panel: `html` is the panel it serves (named by its hash, `panelUri`), `connectTo` reaches a GitLab
