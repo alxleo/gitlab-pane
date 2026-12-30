@@ -206,6 +206,12 @@ test('a refusal is one clean line in its toast, whatever Jira put in it', () => 
   expect(endOf(move, 'In Review', { kind: 'refused', message }, NOW)?.toast).toBe('ABC-1 was not moved to In Review or Code Review: Field required: Fix version [0m')
 })
 
+test('a ticket with no step names the status Jira gave it as one clean line, and none when nothing of it can be seen', () => {
+  const stays = (from: string) => noStep({ ...step(), from }, NOW).toast
+  expect(stays('Ready\u202E for\r\n\n  QA\u200B\u001B[0m')).toBe('ABC-1 stays in Ready for QA [0m: its workflow has no step to In Review or Code Review.')
+  expect(stays('\u200B')).toBe('ABC-1 stays in its status: its workflow has no step to In Review or Code Review.')
+})
+
 test('after the moves the tickets show their new status, and a pass is clear only when no step, this pass’s or an earlier one’s, waits to be tried again', () => {
   const move = { ...step(), from: 'Backlog' }
   const moved = endOf(move, 'In Review', { kind: 'moved' }, NOW)
