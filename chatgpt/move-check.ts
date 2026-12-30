@@ -29,12 +29,13 @@ async function clientOf(to: GitLab): Promise<Client> {
 
 const gitlab = fakeGitLab()
 const client = await clientOf(gitlab)
-// A GitLab that refuses every request in words of its own.
+// A GitLab that refuses every request in words of its own, longer than the 300 characters the model is given.
+const MORE = ' and more'.repeat(40)
 const refusing = await clientOf(
   connect('gitlab.example.com', {
     token: 'made-up',
     source: 'the environment',
-    send: async () => ({ status: 422, text: async () => JSON.stringify({ message: 'not\n\n\u202Ein\u0007 this group' }) }),
+    send: async () => ({ status: 422, text: async () => JSON.stringify({ message: `not\n\n\u202Ein\u0007 this group${MORE}` }) }),
   })
 )
 
@@ -105,7 +106,8 @@ try {
   // What GitLab says of a failed read reaches the model as one clean line.
   const refused = await refusing.callTool({ name: 'list_my_mrs', arguments: {} })
   assert.equal(refused.isError, true)
-  assert.deepEqual(refused.content, [{ type: 'text', text: 'gitlab.example.com answered HTTP 422: not in this group' }])
+  const clean = `gitlab.example.com answered HTTP 422: not in this group${MORE}`
+  assert.deepEqual(refused.content, [{ type: 'text', text: `${clean.slice(0, 299)}…` }])
 
   console.log(
     `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing; a host with no merge checks still lists its MRs; a failed read is said in one clean line`
