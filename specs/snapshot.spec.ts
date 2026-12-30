@@ -87,6 +87,15 @@ test('a snapshot changes its version only when something a session draws changed
   expect(readSnapshot(null)).toBeNull()
 })
 
+test('a failure travels with its time, the same one later is no new version, and a time no date can be made of is left out', () => {
+  const down = (at: number) => ({ problems: { gitlab: { message: 'down', kind: 'network' as const, at } } })
+  const first = nextSnapshot(null, read([], down(NOW)), 'a', NOW)
+  expect(readSnapshot(parseJson(JSON.stringify(first)))?.problems).toEqual(down(NOW).problems)
+  expect(nextSnapshot(first, read([], down(NOW + 1_000)), 'a', NOW + 1_000).version).toBe(first.version)
+  expect(nextSnapshot(first, read([], { problems: { gitlab: { message: 'refused', kind: 'network', at: NOW } } }), 'a', NOW + 1_000).version).not.toBe(first.version)
+  expect(readSnapshot({ ...first, ...down(1e300) })?.problems).toEqual({ gitlab: { message: 'down', kind: 'network' } })
+})
+
 test("every session's pins are published under its key, kept while it beats and dropped when it goes silent", () => {
   const record = { session: 'b', at: NOW, pins: [pin(2, 'watched'), pin(1)] }
   expect(readPinsRecord(parseJson(JSON.stringify(record)))).toEqual(record)
