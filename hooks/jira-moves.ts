@@ -217,9 +217,10 @@ const WHY: Record<MoveStep, string> = { review: 'is in review', done: 'merged' }
 /** The toast a step's end makes, or null for one that changed nothing worth saying; `from` is the status it was in, if read. */
 function toastOf(move: Wanted & { from?: string }, outcome: MoveOutcome, status: string, message: string): string | null {
   const names = move.names.join(' or ')
+  const from = foreign(move.from ?? '')
   const said: Record<MoveOutcome, string | null> = {
     moved: `${move.ticket} moved to ${status}: !${move.iid} ${WHY[move.step]}.`,
-    'no-step': `${move.ticket} stays in ${move.from ?? 'its status'}: its workflow has no step to ${names}.`,
+    'no-step': `${move.ticket} stays in ${from.length > 0 ? from : 'its status'}: its workflow has no step to ${names}.`,
     refused: `${move.ticket} was not moved to ${names}: ${foreign(message, 120)}`,
     // Nothing changed that the person did not already see; a failure is said by /gitlab, and tried again.
     settled: null,
