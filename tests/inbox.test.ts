@@ -713,6 +713,21 @@ test('a build that cannot be asked for is asked for again after the recheck peri
   await ui.unmount()
 })
 
+test('while another session reads GitLab, /gitlab leaves out the build this one could not ask for when it did', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const world: World = { ...emptyWorld(), merged: [merged(21, 20, { mergeCommitSha: MERGE_COMMIT })], landedErrors: 'Timeout on validation of query' }
+  const kit = engine(on, world)
+  const gitlabSays = async () => (await $.command.run({ ...typed(''), command: 'gitlab' })).text
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(FIRST_SYNC_MS)
+  expect(await gitlabSays()).toContain('merged: g/p!21: Timeout on validation of query')
+
+  // Another session reads for all now.
+  kit.store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  await clock.advance(4_000)
+  expect(await gitlabSays()).not.toContain('merged:')
+})
+
 test('a build still unfinished long after the merge is asked for at the recheck period, not at every read', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   // Merged two hours ago and still pending: a pipeline waiting for a runner that never comes.

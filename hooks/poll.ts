@@ -281,8 +281,15 @@ async function followTick($: EngineInterface): Promise<void> {
   const [snapshot, reads] = await Promise.all([loadSnapshot($), readReads($)])
   if (snapshot !== null && snapshot.version !== reads.adopted) {
     await adopt($, snapshot)
+  } else if (snapshot !== null) {
+    // A session that led until now drew this one as its own, and took no one's word for what failed.
+    await setReportedProblems($, snapshot.problems, snapshot.fetchedAt ?? snapshot.attemptedAt)
   }
   await followInboxTick($)
+  // This tick worked, and what the reads themselves fail with is the leader's to say, once it has shared a snapshot.
+  if (snapshot !== null) {
+    await clear($, 'gitlab')
+  }
 }
 
 /** The turn of a session that draws no pane but raised an MR: those MRs alone, slowly. */
