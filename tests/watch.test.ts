@@ -94,6 +94,8 @@ type Fake = {
   timedOut?: string[]
   isJiraMissing?: boolean
   isPaneBroken?: boolean
+  /** Why the engine does not place the pane, when it does not. */
+  unplaced?: string
   /** The user's MRs the inbox reads as merged lately. */
   mergedLately?: Mr[]
   /** Statuses no workflow step leads to, which acli says it cannot move a ticket to. */
@@ -430,7 +432,12 @@ function engine(
   })
   on('command.register', () => ({ value: { command: 'gitlab' } }))
   on('tool.register', () => ({ value: { tool: 'mcp__gitlab-pane__watch_mr' } }))
-  const { opened, titles, panes, store, writes } = fakeSession(on, { id: world.session ?? 'session-a', isBroken: () => fake.isPaneBroken === true, store: stored })
+  const { opened, titles, panes, store, writes } = fakeSession(on, {
+    id: world.session ?? 'session-a',
+    isBroken: () => fake.isPaneBroken === true,
+    unplaced: () => fake.unplaced,
+    store: stored,
+  })
   on('tool.call', { tool: 'Bash' }, () => {
     const text = `Creating merge request for thing into main in g/p\n\n${PINNED_URL}\n`
     return { result: { stdout: text, stderr: '', interrupted: false }, text }
@@ -2440,6 +2447,34 @@ test('/gitlab opens the pane and answers in one line, never the MR list', async 
   expect(answer.text?.split('\n').length).toBe(1)
   expect(answer.text).toBe('GitLab pane open')
   expect(answer.text).not.toContain('!12')
+})
+
+test('/gitlab says why the pane was not placed, scrolled, gone back from or drawn in clean words, as the pane does of its drawing', async ($, on) => {
+  const raw = 'no\u202E window\n\n  to\u0007 draw in'
+  const clean = 'no window to draw in'
+  const clock = mock.clock(on, { now: NOW })
+  let fails: 'nothing' | 'drawing' | 'scrolling' = 'nothing'
+  // The drawing fails as it reads what is chosen in the pane; what the engine said of a scroll is kept as it came.
+  on('state.get', (_, e, next) => {
+    if (fails === 'drawing' && e.key === 'choices') {
+      return { deny: raw }
+    }
+    return fails === 'scrolling' && e.key === 'scrolling' ? { value: { value: { refused: raw, goingBack: raw }, version: 1 } } : next(e)
+  })
+  const fake: Fake = { mrs: [rawMr(12)], isDown: false }
+  engine(on, fake)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  fails = 'drawing'
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const threw = `gitlab-pane: $.state.get: ${clean}`
+  expect((await ui.find({ type: 'Text' }))?.text).toBe(`The GitLab pane failed to draw: ${threw}`)
+  await ui.unmount()
+
+  fails = 'scrolling'
+  fake.unplaced = raw
+  const said = (await gitlabCommand($)).text?.replace(/\(\d+ draws? since [\d:]+ UTC\)/u, '(drawn)')
+  expect(said).toBe(`GitLab pane not placed: ${clean} · threw on desktop: ${threw} (drawn) · last scroll refused: ${clean} · going back: ${clean}`)
 })
 
 test('a stage strip draws its passed stages as one run; once the pointer rests it says them counted, and every other stage by name', async ($, on) => {

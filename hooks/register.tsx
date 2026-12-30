@@ -10,7 +10,7 @@ import { hostsLine, namedHosts, parseHosts } from './hosts'
 import { briefCommand, setFollow } from './inbox'
 import { setMoveTargets } from './jira-mover'
 import { TICK_MS } from './lease'
-import { foreign, URL_ROOM } from './model-text'
+import { dotted, EMPTY, foreign, line, URL_ROOM } from './model-text'
 import type { ModelLine } from './model-text'
 import { mrUrls } from './mr-url'
 import { drawPane } from './pane'
@@ -30,7 +30,7 @@ const refusal = (deny: ModelLine) => ({ deny })
 export const register: Register = (on, options) => {
   // What the pane last did, so /gitlab can say why it is blank. It lives here, in what this load of the mod owns, because the
   // render hook that keeps it may not write an atom (the engine denies a write while drawing); a reload starts it over.
-  const health = { loadedAt: '', draws: 0, last: 'never asked to draw' }
+  const health = { loadedAt: EMPTY, draws: 0, last: line`never asked to draw` }
   on('session.start', async ($, e, next) => {
     forgetProbed()
     const hosts = parseHosts(options.gitlabHosts)
@@ -43,7 +43,7 @@ export const register: Register = (on, options) => {
       forgetProblems($),
       forgetScrolling($),
     ])
-    health.loadedAt = new Date(await $.clock.now()).toISOString().slice(11, 19)
+    health.loadedAt = foreign(new Date(await $.clock.now()).toISOString().slice(11, 19))
     await $.command.register({
       name: 'gitlab',
       description: 'Open the GitLab pane: your open merge requests, their pipelines and reviewers',
@@ -91,15 +91,16 @@ export const register: Register = (on, options) => {
     if (opened.isPlaced && !health.last.startsWith('threw') && scrolling.refused === '' && !isGoingBackStuck && failures.length === 0) {
       return { text: 'GitLab pane open' }
     }
+    // Why the engine refused, and what a drawing threw, are not this code's words, so each goes in through `foreign`.
     return {
-      text: [
-        opened.isPlaced ? 'GitLab pane open' : `GitLab pane not placed: ${opened.reason}`,
-        `${health.last} (${health.draws} draws since ${health.loadedAt} UTC)`,
-        ...(scrolling.refused !== '' ? [`last scroll refused: ${scrolling.refused}`] : []),
-        ...(isGoingBackStuck ? [`going back: ${scrolling.goingBack}`] : []),
-        ...(hostLine !== '' ? [hostLine] : []),
+      text: dotted([
+        opened.isPlaced ? line`GitLab pane open` : line`GitLab pane not placed: ${foreign(opened.reason, URL_ROOM)}`,
+        line`${health.last} (${health.draws} draws since ${health.loadedAt} UTC)`,
+        scrolling.refused !== '' ? line`last scroll refused: ${foreign(scrolling.refused, URL_ROOM)}` : EMPTY,
+        isGoingBackStuck ? line`going back: ${foreign(scrolling.goingBack, URL_ROOM)}` : EMPTY,
+        hostLine,
         ...failures,
-      ].join(' · '),
+      ]),
     }
   })
 
@@ -185,11 +186,11 @@ export const register: Register = (on, options) => {
     try {
       const tree = await drawPane($, e)
       drawn(e.props.scroll.offset)
-      health.last = `drew ${JSON.stringify(tree).length} characters on ${e.surface}`
+      health.last = line`drew ${JSON.stringify(tree).length} characters on ${e.surface}`
       return tree
     } catch (error) {
-      const message = messageOf(error)
-      health.last = `threw on ${e.surface}: ${message}`
+      const message = foreign(messageOf(error), URL_ROOM)
+      health.last = line`threw on ${e.surface}: ${message}`
       const { Text } = $.ui.resolve(e)
       return <Text color="error">{`The GitLab pane failed to draw: ${message}`}</Text>
     }
