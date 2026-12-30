@@ -10,6 +10,7 @@ import { hostsLine, namedHosts, parseHosts } from './hosts'
 import { briefCommand, setFollow } from './inbox'
 import { setMoveTargets } from './jira-mover'
 import { TICK_MS } from './lease'
+import { foreign, URL_ROOM } from './model-text'
 import type { ModelLine } from './model-text'
 import { mrUrls } from './mr-url'
 import { drawPane } from './pane'
@@ -23,6 +24,8 @@ const TOOL = 'mcp__gitlab-pane__watch_mr'
 
 /** A tool's answer: only lines from model-text.ts, so text from GitLab cannot reach the model raw. */
 const answer = (result: ModelLine) => ({ result })
+/** A tool's refusal, which the model reads as it reads an answer. */
+const refusal = (deny: ModelLine) => ({ deny })
 
 export const register: Register = (on, options) => {
   // What the pane last did, so /gitlab can say why it is blank. It lives here, in what this load of the mod owns, because the
@@ -107,7 +110,7 @@ export const register: Register = (on, options) => {
       quietly($, openPane($))
       return answer(result)
     } catch (error) {
-      return { deny: messageOf(error) }
+      return refusal(foreign(messageOf(error), URL_ROOM))
     }
   })
 
