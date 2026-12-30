@@ -3265,7 +3265,7 @@ test("a session that reads nothing says what the leader's reads failed with, as 
   expect((await ui.find({ type: 'Text', text: /^GitLab: /u }))?.text).toBe('GitLab: cannot be reached: check the network or VPN, then press ↻')
   const answer = await gitlabCommand($)
   const failedAt = new Date(down.at).toISOString().slice(11, 19)
-  expect(answer.text).toContain(`gitlab: gitlab.com failed: connection refused (${failedAt} UTC, reported by the session that last read GitLab)`)
+  expect(answer.text).toContain(`gitlab: gitlab.com failed: connection refused (${failedAt} UTC, reported by the session that last read your MR list)`)
   await ui.unmount()
 })
 
@@ -3295,7 +3295,7 @@ test('while another session leads, /gitlab says what that one failed with and no
   leads()
   const now = await said()
   expect(now).not.toMatch(/gitlab: |usual: /u)
-  expect(now).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that last read GitLab\)/u)
+  expect(now).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that last read your MR list\)/u)
 
   // The other session is gone and this one leads again. It asks for the run times only at their pace, so its last word on them stands.
   store.delete('lease')
@@ -3314,7 +3314,7 @@ test('a session that takes over the reading says what the one before it reported
   await clock.advance(4_000)
   expect(store.get('lease')).toMatchObject({ owner: 'session-a' })
   expect(operations(gitlab.requests)).toEqual([])
-  expect((await gitlabCommand($)).text).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that last read GitLab\)/u)
+  expect((await gitlabCommand($)).text).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that last read your MR list\)/u)
   // The question asked for a read of its own.
   await clock.settle()
   expect((await gitlabCommand($)).text).toBe('GitLab pane open')
@@ -3415,7 +3415,7 @@ test('a session that stops leading while GitLab is down still says so, as the re
   await clock.advance(4_000)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Text', text: /^GitLab: /u }))?.text).toBe('GitLab: cannot be reached: check the network or VPN, then press ↻')
-  expect((await gitlabCommand($)).text).toMatch(/gitlab: gitlab\.com failed: connection refused \(.*, reported by the session that last read GitLab\)/u)
+  expect((await gitlabCommand($)).text).toMatch(/gitlab: gitlab\.com failed: connection refused \(.*, reported by the session that last read your MR list\)/u)
   await ui.unmount()
 })
 

@@ -86,5 +86,5 @@ export async function problems($: EngineInterface): Promise<string[]> {
   const [all, told, role] = await Promise.all([read($, problemsAtom), read($, reportedAtom), readRole($)])
   const own = role === 'follower' ? Object.fromEntries(Object.entries(all).filter(([source]) => !LED_ONLY.has(source))) : all
   const others = Object.fromEntries(Object.entries(told).filter(([source]) => !(source in own)))
-  return [...problemLines(own), ...problemLines(others, line`, reported by the session that last read GitLab`)]
+  return [...problemLines(own), ...problemLines(others, line`, reported by the session that last read your MR list`)]
 }
