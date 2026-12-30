@@ -200,6 +200,12 @@ test('a refusal too long for the toast is cut between characters, never through 
   expect(endOf(move, 'In Review', { kind: 'refused', message }, NOW)?.toast).toBe(`ABC-1 was not moved to In Review or Code Review: ${'x'.repeat(118)}…`)
 })
 
+test('a refusal is one clean line in its toast, whatever Jira put in it', () => {
+  const move = { ...step(), from: 'Backlog' }
+  const message = 'Field\u202E required:\r\n\r\n  Fix\u200B version\u001B[0m\n'
+  expect(endOf(move, 'In Review', { kind: 'refused', message }, NOW)?.toast).toBe('ABC-1 was not moved to In Review or Code Review: Field required: Fix version [0m')
+})
+
 test('after the moves the tickets show their new status, and a pass is clear only when no step, this pass’s or an earlier one’s, waits to be tried again', () => {
   const move = { ...step(), from: 'Backlog' }
   const moved = endOf(move, 'In Review', { kind: 'moved' }, NOW)
