@@ -32172,9 +32172,9 @@ var WIDE = new RegExp("^(?:[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF
 var brand = (text2) => text2;
 var NAME_ROOM = 80;
 var URL_ROOM = 300;
-var INVISIBLE = /[\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u{115F}\u{1160}\u{3164}\u{FFA0}]/gu;
+var INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 function foreign(text2, room = NAME_ROOM) {
-  const flat = text2.replace(new RegExp("\\p{Cf}", "gu"), "").replace(INVISIBLE, "").replace(/[\p{Cc}\p{Z}\s]+/gu, " ").trim();
+  const flat = text2.replace(INVISIBLE, "").replace(/[\p{Cc}\p{Z}\s]+/gu, " ").trim();
   return brand(shorten(flat, room));
 }
 function line(parts, ...values) {

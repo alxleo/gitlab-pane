@@ -306,6 +306,8 @@ async function watchTick($: EngineInterface, own: readonly Pinned[]): Promise<vo
     await clear($, 'gitlab')
   }
   await changeReads($, state => ({ ...state, failures: failures.length > 0 ? state.failures + 1 : 0 }))
+  // Only now that this session has read for itself: until then, what the last leader told is the last thing known.
+  await setReportedProblems($, {}, 0)
   await applyCards($, cards, now, (card, jobs) => readFailures($, card, jobs))
 }
 
@@ -333,6 +335,8 @@ async function stepOnce($: EngineInterface): Promise<void> {
       await watchTick($, own)
       return inboxAlone($)
     case 'idle':
+      // Nobody is left to take back what the last leader told, and this session reads nothing that could.
+      await setReportedProblems($, {}, 0)
       return inboxAlone($)
   }
 }

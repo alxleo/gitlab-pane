@@ -10,10 +10,12 @@ import type { HostRead } from './hosts'
 import { tailOf } from './job-tail'
 import { foreign } from './model-text'
 import { pinKey } from './mr-url'
+import { withoutTime } from './problems'
+import type { SharedProblem } from './problems'
 import { isSettled } from './status'
 import type { Failures } from './wake'
 
-import type { FailureKind, HostStatus, MrCard, Pinned } from '../types'
+import type { HostStatus, MrCard, Pinned } from '../types'
 
 /** The shape of the snapshot; a snapshot of another is ignored, as the store keeps whatever any version of the mod wrote. */
 const FORMAT = 4
@@ -70,9 +72,6 @@ export type Cursor = { after: string; fullAt: number }
 
 /** Why a failed job failed, as the leader fetched and cleaned it: GitLab's message, and the end of the log, one line to an entry. */
 export type SharedFailure = { reason: string | null; tail: string[] }
-
-/** A failure of a source only the leader works for, as it tells the others. */
-type SharedProblem = { message: string; kind: FailureKind }
 
 /** What the leader last read, as every session draws it. */
 export type Snapshot = {
@@ -231,11 +230,16 @@ function sharedFailures(value: Record<string, unknown>): Snapshot['failures'] {
   )
 }
 
+/** Whether a stored value is a time a date can be made of; a number too large for one throws where it is printed. */
+const isTime = (value: unknown): value is number => typeof value === 'number' && !Number.isNaN(new Date(value).getTime())
+
 /** The problems a stored value holds; whatever is not one is left out. */
 function sharedProblems(value: Record<string, unknown>): Snapshot['problems'] {
   return Object.fromEntries(
     Object.entries(value).flatMap(([source, one]): [string, SharedProblem][] =>
-      isRecord(one) && typeof one.message === 'string' && isFailureKind(one.kind) ? [[source, { message: one.message, kind: one.kind }]] : []
+      isRecord(one) && typeof one.message === 'string' && isFailureKind(one.kind)
+        ? [[source, { message: one.message, kind: one.kind, ...(isTime(one.at) ? { at: one.at } : {}) }]]
+        : []
     )
   )
 }
@@ -320,6 +324,9 @@ export type ReadResult = {
   problems: Snapshot['problems']
 }
 
+/** The problems without their times: the same failure again changes nothing a session draws. */
+const untimed = (problems: Snapshot['problems']) => Object.fromEntries(Object.entries(problems).map(([source, one]) => [source, withoutTime(one)]))
+
 const errorsOf = (hosts: Readonly<Record<string, HostStatus>>): Record<string, string | null> =>
   Object.fromEntries(Object.entries(hosts).map(([host, status]) => [host, status.error]))
 
@@ -348,7 +355,7 @@ export function nextSnapshot(previous: Snapshot | null, read: ReadResult, me: st
     previous.error === read.error &&
     previous.kept === read.kept &&
     isEqual(previous.failures, read.failures) &&
-    isEqual(previous.problems, read.problems) &&
+    isEqual(untimed(previous.problems), untimed(read.problems)) &&
     isEqual(previous.rows, read.rows) &&
     isEqual(errorsOf(previous.hosts), errorsOf(hosts)) &&
     now - (previous.fetchedAt ?? -Infinity) < FOOTER_MS
