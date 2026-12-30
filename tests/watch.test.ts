@@ -3303,7 +3303,7 @@ test("a session that reads nothing says what the leader's reads failed with, as 
   expect((await ui.find({ type: 'Text', text: /^GitLab: /u }))?.text).toBe('GitLab: cannot be reached: check the network or VPN, then press ↻')
   const answer = await gitlabCommand($)
   const failedAt = new Date(down.at).toISOString().slice(11, 19)
-  expect(answer.text).toContain(`gitlab: gitlab.com failed: connection refused (${failedAt} UTC, reported by the session that reads GitLab)`)
+  expect(answer.text).toContain(`gitlab: gitlab.com failed: connection refused (${failedAt} UTC, reported by the session that last read your MR list)`)
   await ui.unmount()
 })
 
@@ -3333,12 +3333,59 @@ test('while another session leads, /gitlab says what that one failed with and no
   leads()
   const now = await said()
   expect(now).not.toMatch(/gitlab: |usual: /u)
-  expect(now).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that reads GitLab\)/u)
+  expect(now).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that last read your MR list\)/u)
 
   // The other session is gone and this one leads again. It asks for the run times only at their pace, so its last word on them stands.
   store.delete('lease')
   await clock.advance(4_000)
   expect(await said()).toContain('usual: ')
+})
+
+test('a session that takes over the reading says what the one before it reported as that one’s word, until it has read for itself', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const { store, gitlab } = engine(on, { mrs: [], isDown: false })
+  store.set('lease', { owner: 'other', renewedAt: NOW })
+  store.set('snapshot', snapshotOf([], 'other', NOW, { problems: { avatars: { kind: 'network', message: '1 picture could not be fetched', at: NOW } } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(4_000)
+  store.delete('lease')
+  await clock.advance(4_000)
+  expect(store.get('lease')).toMatchObject({ owner: 'session-a' })
+  expect(operations(gitlab.requests)).toEqual([])
+  expect((await gitlabCommand($)).text).toMatch(/avatars: 1 picture could not be fetched \(.*, reported by the session that last read your MR list\)/u)
+  // The question asked for a read of its own.
+  await clock.settle()
+  expect((await gitlabCommand($)).text).toBe('GitLab pane open')
+})
+
+test('a session that leads again forgets what the one between reported, though its own read finds nothing changed', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let isDown = true
+  const { store } = engine(on, { mrs: [rawMr(12)], isDown: false }, {}, {}, { glitch: operation => (operation === 'Usual' && isDown ? 503 : undefined) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await clock.advance(2 * 60_000)
+  const own = readSnapshot(store.get('snapshot'))
+  expect(own?.problems.usual).toBeDefined()
+
+  // Another session leads until the run times are due again, and shares the same cards and the same failure.
+  for (let passed = 0; passed <= USUAL_EVERY_MS; passed += 30_000) {
+    store.set('lease', { owner: 'other', renewedAt: clock.now() })
+    await clock.advance(30_000)
+  }
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  const version = `${clock.now()}-other`
+  store.set('snapshot', { ...own, by: 'other', version, fetchedAt: clock.now(), attemptedAt: clock.now() })
+  await clock.advance(4_000)
+
+  // It is gone, and the run times can be read: this session's own read has them, and nothing it draws from changed.
+  isDown = false
+  store.delete('lease')
+  await clock.advance(4_000)
+  await gitlabCommand($)
+  await clock.settle()
+  expect(readSnapshot(store.get('snapshot'))).toMatchObject({ version })
+  expect((await gitlabCommand($)).text).toBe('GitLab pane open')
 })
 
 test('once no session leads, what the last one that did reported is no longer listed', async ($, on) => {
@@ -3436,7 +3483,7 @@ test('a session that stops leading while GitLab is down still says so, as the re
   await clock.advance(4_000)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Text', text: /^GitLab: /u }))?.text).toBe('GitLab: cannot be reached: check the network or VPN, then press ↻')
-  expect((await gitlabCommand($)).text).toMatch(/gitlab: gitlab\.com failed: connection refused \(.*, reported by the session that reads GitLab\)/u)
+  expect((await gitlabCommand($)).text).toMatch(/gitlab: gitlab\.com failed: connection refused \(.*, reported by the session that last read your MR list\)/u)
   await ui.unmount()
 })
 

@@ -80,10 +80,11 @@ const LED_ONLY: ReadonlySet<string> = new Set([...LEADER_SOURCES.filter(source =
 /**
  * One line per source that last failed. What a session failed with while it led is left out while it follows, as the leader's
  * word stands for it; it is kept, since a session that leads again asks only once its pace says so, and knows no better until then.
+ * What another session told is said as the last reader's word: that one may be gone, and this one not have read yet.
  */
 export async function problems($: EngineInterface): Promise<ModelLine[]> {
   const [all, told, role] = await Promise.all([read($, problemsAtom), read($, reportedAtom), readRole($)])
   const own = role === 'follower' ? Object.fromEntries(Object.entries(all).filter(([source]) => !LED_ONLY.has(source))) : all
   const others = Object.fromEntries(Object.entries(told).filter(([source]) => !(source in own)))
-  return [...problemLines(own), ...problemLines(others, line`, reported by the session that reads GitLab`)]
+  return [...problemLines(own), ...problemLines(others, line`, reported by the session that last read your MR list`)]
 }
