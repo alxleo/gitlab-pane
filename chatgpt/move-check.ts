@@ -10,12 +10,13 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Failure } from '../hooks/failure.ts'
 import type { RawResponse, Request } from '../hooks/gitlab-request.ts'
 import type { RowModel } from '../hooks/pane-model.ts'
+import { project, rawMr } from '../tests/fixtures.ts'
 import { undefinedField } from '../tests/gitlab_fake.ts'
 import { fakeGitLab } from './fake.ts'
 import { connect, openMrs } from './read.ts'
 import type { GitLab } from './read.ts'
 import { panelHtml } from './panel-build.ts'
-import { metaString, outcomeIn, panelIn, rowsOf } from './result.ts'
+import { metaString, modelRows, outcomeIn, panelIn, rowsOf } from './result.ts'
 import { createServer } from './server.ts'
 
 /** A client of a server that reads `to`. */
@@ -38,6 +39,11 @@ const refusing = await clientOf(
     send: async () => ({ status: 422, text: async () => JSON.stringify({ message: `not\n\n\u202Ein\u0007 this group${MORE}` }) }),
   })
 )
+
+// A project whose path has a line break and an invisible character, and is longer than the 300 characters other addresses are cut to.
+const RAW_PATH = `g/\u202Enot\n\n${'nested/'.repeat(50)}p`
+const CLEAN_PATH = `g/not ${'nested/'.repeat(50)}p`
+const oddlyNamed = await clientOf(fakeGitLab([rawMr(9, { project: project(RAW_PATH), webUrl: `https://gitlab.com/${RAW_PATH}/-/merge_requests/9` })]))
 
 const moveOf = (row: RowModel | undefined) => row?.verdict?.move ?? null
 const press = (key: string, does: 'arm' | 'make') => client.callTool({ name: 'press_move', arguments: { key, kind: 'merge', does } })
@@ -109,9 +115,20 @@ try {
   const clean = `gitlab.example.com answered HTTP 422: not in this group${MORE}`
   assert.deepEqual(refused.content, [{ type: 'text', text: `${clean.slice(0, 299)}…` }])
 
+  // So does where an MR is, whole; the panel keeps the key as it is, as a press is made with it.
+  const odd = await oddlyNamed.callTool({ name: 'list_my_mrs', arguments: {} })
+  assert.deepEqual(
+    modelRows(odd.structuredContent).map(({ key, url }) => [key, url]),
+    [[`gitlab.com/${CLEAN_PATH}!9`, `https://gitlab.com/${CLEAN_PATH}/-/merge_requests/9`]]
+  )
+  assert.deepEqual(
+    rowsOf(panelIn(odd._meta)).map(row => row.key),
+    [`gitlab.com/${RAW_PATH}!9`]
+  )
+
   console.log(
-    `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing; a host with no merge checks still lists its MRs; a failed read is said in one clean line`
+    `ok: !405 armed ("${again.label}"), then merged (${gitlab.writes.join('; ')}); other moves offered: ${other.length > 0 ? other.join(', ') : 'none'}; a 502 is the server failing; a host with no merge checks still lists its MRs; a failed read, and where an MR is, are said in one clean line`
   )
 } finally {
-  await Promise.all([client.close(), refusing.close()])
+  await Promise.all([client.close(), refusing.close(), oddlyNamed.close()])
 }
