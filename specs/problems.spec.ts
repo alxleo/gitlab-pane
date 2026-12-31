@@ -28,14 +28,11 @@ test('what only the session that reads GitLab works for is told to the others, a
   expect(reportedProblems({ suggested: { message: 'boom', kind: 'failed' } }, 9).suggested?.at).toBe(9)
 })
 
-test('a session that takes over the reading takes over what the last one failed with, but for what it has read or asked since', () => {
+test('a session that takes over the reading takes over what the last one failed with, but for GitLab, which it has just read', () => {
   const failed = (message: string, at: number) => ({ message, kind: 'failed', at }) as const
   const told = { gitlab: failed('down', 5), usual: failed('503', 5), avatars: failed('no picture', 5) }
-  // What it tried itself stands over what it was told, and the read it takes over with answers for GitLab.
-  expect(inherited({ avatars: failed('mine', 3) }, told, null)).toEqual({ usual: told.usual, avatars: failed('mine', 3) })
-  // The run times are asked for at their own pace: one that failed before this session last asked is old news, a later one is not.
-  expect(Object.keys(inherited({}, told, 6))).toEqual(['avatars'])
-  expect(Object.keys(inherited({}, told, 4))).toEqual(['usual', 'avatars'])
+  // What it tried itself stands over what it was told.
+  expect(inherited({ avatars: failed('mine', 3) }, told)).toEqual({ usual: told.usual, avatars: failed('mine', 3) })
 })
 
 test('a problem is one clean line whatever GitLab wrote in it, and names every one of sixty repos that failed', () => {

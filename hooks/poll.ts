@@ -21,7 +21,7 @@ import {
 } from './data'
 import { refreshDetails } from './detail'
 import { Failure, together } from './failure'
-import { clear, inheritProblems, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
+import { clear, inheritProblems, quietly, readLeaderProblems, record, setReportedProblems, takeOver } from './failures'
 import { serialised } from './in-flight'
 import { leaseTick } from './lease-store'
 import { ago } from './format'
@@ -246,9 +246,8 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
 /** The leader's turn: reads when a read is due (the pace, a new pin, a request), else draws what is in the store. */
 async function leadTick($: EngineInterface, own: readonly Pinned[], isNewLeader: boolean): Promise<void> {
   const [snapshot, reads, now, asked] = await Promise.all([loadSnapshot($), readReads($), $.clock.now(), readRefreshes($)])
-  if (isNewLeader && snapshot !== null) {
-    // It may not have followed the last leader to its end, or have forgotten what that one told while nobody led.
-    await setReportedProblems($, snapshot)
+  if (isNewLeader) {
+    await takeOver($, snapshot)
   }
   const pins = await pinsToRead($, own)
   const last = Math.max(snapshot?.attemptedAt ?? 0, reads.attemptedAt ?? 0)

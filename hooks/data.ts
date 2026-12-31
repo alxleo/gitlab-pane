@@ -121,6 +121,8 @@ export async function startData($: EngineInterface, jiraSite: unknown, hosts: re
   await update($, unreachableAtom, () => [])
   // A reload mid-read never reaches the read's own reset, and a session that follows never writes this.
   await update($, readingAtom, () => false)
+  // Its failures are forgotten too, so a session that led takes up its own last word on them as it would another's (`takeOver`).
+  await setRole($, 'idle')
 }
 
 /**

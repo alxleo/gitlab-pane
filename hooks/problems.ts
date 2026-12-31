@@ -32,13 +32,9 @@ export const reportedProblems = (shared: Readonly<Record<string, SharedProblem>>
 
 /**
  * What a session has to say of failures once it has read GitLab in the last leader's place: its `own`, and what that one
- * `told` of any other source, until this session asks for it too. Its read has answered for `gitlab`, and run times that
- * failed before it last asked for them itself (`usualAt`) are older than what it knows.
+ * `told` of any other source, until this session asks for it too. For `gitlab` its read has just answered.
  */
-export const inherited = (own: Problems, told: Problems, usualAt: number | null): Problems => ({
-  ...Object.fromEntries(Object.entries(told).filter(([source, { at }]) => source !== 'gitlab' && (source !== 'usual' || at > (usualAt ?? 0)))),
-  ...own,
-})
+export const inherited = (own: Problems, told: Problems): Problems => ({ ...withoutProblem(told, 'gitlab'), ...own })
 
 /** `all` without the source: it worked, so whatever it last failed with is no longer true. */
 export const withoutProblem = (all: Problems, source: ProblemSource): Problems => Object.fromEntries(Object.entries(all).filter(([name]) => name !== source))

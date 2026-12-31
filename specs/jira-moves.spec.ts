@@ -140,6 +140,7 @@ test('a pass with nothing to take and nothing to try again clears what /gitlab s
   // With no step on, nothing is ever tried again, so what another session's settings had it fail with goes; while the user is not known yet, it stays.
   expect(planned([inReview()], ME, {}, { targets: moveTargets([], []) }).isClear).toBe(true)
   expect(planned([inReview()], {}).isClear).toBe(false)
+  expect(planned([], ME, { 'ABC-9>done': record('failed') }, { targets: moveTargets(['In Review'], []) }).isClear).toBe(true)
 })
 
 test('a ticket that is done, may be done, or is already where the step leads or past it, is left as it is', () => {
@@ -219,12 +220,14 @@ test('after the moves the tickets show their new status, and a pass is clear onl
   const move = { ...step(), from: 'Backlog' }
   const moved = endOf(move, 'In Review', { kind: 'moved' }, NOW)
   const endings = moved !== null ? [moved] : []
-  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, {})).toEqual({ tickets: { 'ABC-1': ticket('In Review') }, isClear: true })
-  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], failedAsks([move], NOW), {}).isClear).toBe(false)
+  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, {}, TARGETS)).toEqual({ tickets: { 'ABC-1': ticket('In Review') }, isClear: true })
+  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], failedAsks([move], NOW), {}, TARGETS).isClear).toBe(false)
   // ABC-2 failed earlier and waits for its retry: ABC-1 moving now does not make that past.
-  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, { 'ABC-2>review': record('failed') }).isClear).toBe(false)
+  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, { 'ABC-2>review': record('failed') }, TARGETS).isClear).toBe(false)
+  // Unless its step is off here: this session never tries it again.
+  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, { 'ABC-2>done': record('failed') }, moveTargets(['In Review'], [])).isClear).toBe(true)
   // A step that failed before and moves now is past.
-  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, { 'ABC-1>review': record('failed', NOW - RETRY_MS) }).isClear).toBe(true)
+  expect(endPass({ 'ABC-1': ticket('Backlog') }, [move], endings, { 'ABC-1>review': record('failed', NOW - RETRY_MS) }, TARGETS).isClear).toBe(true)
 })
 
 test('with no Jira site, no step is on whatever the settings say', () => {

@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { line, type ModelLine } from './model-text'
 import { isEqual } from './equal'
 import { inherited, LEADER_SOURCES, leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
-import { readReads, readRole } from './data'
+import { changeReads, readRole } from './data'
 import type { Snapshot } from './snapshot'
 
 import type { Problems, ProblemSource } from '../types'
@@ -47,13 +47,27 @@ export async function readLeaderProblems($: EngineInterface) {
 }
 
 /**
+ * This session begins to lead, or leads on after a reload. Until it reads, it takes the last leader's word for what failed,
+ * as it may have missed that or let it go while nobody led. Run times known to have failed are asked for again at its first
+ * read and not at their pace, as another session may have read them since, or may never have told that they still fail.
+ */
+export async function takeOver($: EngineInterface, last: Snapshot | null): Promise<void> {
+  if (last !== null) {
+    await setReportedProblems($, last)
+  }
+  if ('usual' in (await drawnProblems($))) {
+    await changeReads($, reads => ({ ...reads, usualAt: null }))
+  }
+}
+
+/**
  * This session has now read in the last leader's place, so what that one told is this session's to say from here on, to the
- * others too, until its own asking says otherwise (`inherited`): some sources are asked only at a pace of their own.
+ * others too, until its own asking says otherwise (`inherited`).
  */
 export async function inheritProblems($: EngineInterface): Promise<void> {
-  const [told, { usualAt }] = await Promise.all([read($, reportedAtom), readReads($)])
+  const told = await read($, reportedAtom)
   if (Object.keys(told).length > 0) {
-    await update($, problemsAtom, own => inherited(own, told, usualAt))
+    await update($, problemsAtom, own => inherited(own, told))
     await update($, reportedAtom, () => ({}))
   }
 }
