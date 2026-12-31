@@ -80,7 +80,8 @@ export const register: Register = (on, options) => {
 
   // One line: the MRs belong in the pane. It still says enough to explain a pane that is blank or missing.
   on('command.run', { command: 'gitlab' }, async $ => {
-    const opened = await openPane($)
+    // Opening that throws is said as an opening refused: whoever asked is answered either way.
+    const opened = await openPane($).catch((error: unknown) => ({ isPlaced: false as const, reason: messageOf(error) }))
     // Asked by hand, so a host that had no token is looked at again: glab may have signed in since.
     forgetFound()
     quietly($, refresh($), 'gitlab')

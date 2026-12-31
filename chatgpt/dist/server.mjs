@@ -34470,7 +34470,7 @@ function firstRunLines(problems, hasRead) {
     if (problem === void 0 || problem.kind === "not-installed" && source !== "gitlab") {
       return [];
     }
-    return [`${NAMES[source]}: ${FIX[problem.kind] ?? problem.message}`];
+    return [`${NAMES[source]}: ${FIX[problem.kind] ?? foreign(problem.message, URL_ROOM)}`];
   });
 }
 
@@ -34645,13 +34645,13 @@ function footerOf(poll, now) {
   const statuses = Object.entries(Object.keys(poll.hosts).length > 0 ? poll.hosts : { "": { fetchedAt: poll.fetchedAt, error: poll.error } });
   const stale = statuses.filter(([, status]) => status.error !== null);
   const fresh = statuses.filter(([, status]) => status.error === null && status.fetchedAt !== null);
-  const named = (host, text3) => statuses.length > 1 ? `${host}: ${text3}` : text3;
+  const named = (host, text3) => statuses.length > 1 ? `${foreign(host)}: ${text3}` : text3;
   const keptNote = (poll.kept ?? 0) > 0 ? `${plural(poll.kept ?? 0, "MR")} kept from the last read` : "";
   const failed3 = stale.map(([host, status]) => {
     const old = age(status.fetchedAt);
-    return `${named(host, status.error ?? "")}${old !== null ? `; showing ${old} old data` : ""}`;
+    return `${named(host, foreign(status.error ?? "", URL_ROOM))}${old !== null ? `; showing ${old} old data` : ""}`;
   });
-  const beside = statuses.length > 1 && fresh.length > 0 ? ` \xB7 ${fresh.map(([host, status]) => `${host} ${updatedLine(age(status.fetchedAt) ?? "now")}`).join(", ")}` : "";
+  const beside = statuses.length > 1 && fresh.length > 0 ? ` \xB7 ${fresh.map(([host, status]) => `${foreign(host)} ${updatedLine(age(status.fetchedAt) ?? "now")}`).join(", ")}` : "";
   const text2 = stale.length > 0 ? `GitLab read failed: ${failed3.join("; ")}${beside}` : keptNote;
   return { text: text2, isWarning: stale.length > 0 };
 }
@@ -35133,9 +35133,10 @@ var rowsOf = (panel) => panel !== null ? panel.sections.flatMap((section) => sec
 // chatgpt/server.ts
 var HOST2 = process.env.GITLAB_PANE_HOST ?? "gitlab.com";
 var BUILT_PANEL = new URL("./panel.bundled.html", import.meta.url);
+var PLACE_ROOM = 2e3;
 var forModel = (row) => ({
-  key: row.key,
-  url: row.mr.href,
+  key: foreign(row.key, PLACE_ROOM),
+  url: foreign(row.mr.href, PLACE_ROOM),
   verdict: row.verdict !== null ? foreign(row.verdict.words) : null,
   blocker: row.blocker !== null ? foreign(row.blocker.text) : null,
   move: row.verdict?.move?.label ?? null

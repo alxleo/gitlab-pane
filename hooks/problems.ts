@@ -30,6 +30,12 @@ export const leaderProblems = (all: Problems): Record<string, SharedProblem> =>
 export const reportedProblems = (shared: Readonly<Record<string, SharedProblem>>, readAt: number): Problems =>
   Object.fromEntries(LEADER_SOURCES.flatMap(source => (shared[source] !== undefined ? [[source, { at: readAt, ...shared[source] }]] : [])))
 
+/**
+ * What a session has to say of failures once it has read GitLab in the last leader's place: its `own`, and what that one
+ * `told` of any other source, until this session asks for it too. For `gitlab` its read has just answered.
+ */
+export const inherited = (own: Problems, told: Problems): Problems => ({ ...withoutProblem(told, 'gitlab'), ...own })
+
 /** `all` without the source: it worked, so whatever it last failed with is no longer true. */
 export const withoutProblem = (all: Problems, source: ProblemSource): Problems => Object.fromEntries(Object.entries(all).filter(([name]) => name !== source))
 

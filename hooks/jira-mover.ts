@@ -160,7 +160,7 @@ export function moveTickets($: EngineInterface, rows: readonly MrCard[]): Promis
         moved.push(ended)
       }
     }
-    const after = endPass(searched.value, moves, [...endings, ...moved], memory)
+    const after = endPass(searched.value, moves, [...endings, ...moved], memory, targets)
     // What Jira says of these tickets now, for their MRs' pages here; the other tickets are read at their own pace.
     await knowTickets($, after.tickets)
     if (after.isClear) {
