@@ -2473,11 +2473,13 @@ test('/gitlab says why the pane was not placed, scrolled, gone back from or draw
   const threw = cut(`gitlab-pane: $.state.get: no window to draw in${more}`)
   expect((await ui.find({ type: 'Text' }))?.text).toBe(`The GitLab pane failed to draw: ${threw}`)
   await ui.unmount()
+  const said = async () => (await gitlabCommand($)).text?.replace(/\(\d+ draws? since [\d:]+ UTC\)/u, '(drawn)')
+  // Opening the pane reads what is chosen in it too, for its title, so here it throws: that is answered as any other reason.
+  expect(await said()).toBe(`GitLab pane not placed: ${threw} · threw on desktop: ${threw} (drawn)`)
 
   fails = 'scrolling'
   fake.unplaced = raw
-  const said = (await gitlabCommand($)).text?.replace(/\(\d+ draws? since [\d:]+ UTC\)/u, '(drawn)')
-  expect(said).toBe(`GitLab pane not placed: ${clean} · threw on desktop: ${threw} (drawn) · last scroll refused: ${clean} · going back: ${clean}`)
+  expect(await said()).toBe(`GitLab pane not placed: ${clean} · threw on desktop: ${threw} (drawn) · last scroll refused: ${clean} · going back: ${clean}`)
 })
 
 test('a stage strip draws its passed stages as one run; once the pointer rests it says them counted, and every other stage by name', async ($, on) => {
