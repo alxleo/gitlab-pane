@@ -113,10 +113,10 @@ const unknownHosts = (rows: readonly MrCard[], own: Readonly<Record<string, OwnM
 
 /**
  * The steps the MRs call for now. In review: the user's open MR is not a draft and a person other than its author, not a
- * bot, is asked to review it. Done: the user's MR merged and no open MR the pane holds names the same ticket. A step
- * taken is not wanted again.
+ * bot, is asked to review it. Done: the user's MR merged and no open MR the pane holds names the same ticket. Those taken
+ * already are among them.
  */
-function wantedMoves(rows: readonly MrCard[], own: Readonly<Record<string, OwnMrs>>, targets: MoveTargets, memory: MoveMemory, now: number): Wanted[] {
+function calledFor(rows: readonly MrCard[], own: Readonly<Record<string, OwnMrs>>, targets: MoveTargets): Wanted[] {
   const open = rows.filter(row => row.isOpen)
   const named = new Set(open.map(row => ticketOf(row.title)))
   const review = open.flatMap(row => {
@@ -131,8 +131,8 @@ function wantedMoves(rows: readonly MrCard[], own: Readonly<Record<string, OwnMr
       return ticket !== null && !named.has(ticket) ? [{ ticket, step: 'done' as const, mr: mr.key, iid: mr.iid, names: targets.done }] : []
     })
   )
-  const wanted = [...review, ...done].filter(one => one.names.length > 0 && isTicketKey(one.ticket) && isOpenStep(memory[keyOf(one.ticket, one.step)], now))
-  return wanted.filter((one, at) => wanted.findIndex(other => other.ticket === one.ticket && other.step === one.step) === at)
+  const called = [...review, ...done].filter(one => one.names.length > 0 && isTicketKey(one.ticket))
+  return called.filter((one, at) => called.findIndex(other => other.ticket === one.ticket && other.step === one.step) === at)
 }
 
 /** The memory's store keys of the steps of tickets no MR the pane holds or the user lately merged names, once they are old. */
@@ -155,11 +155,13 @@ export type Plan = {
   start: MoveStep[]
   /** The steps to take. */
   take: Wanted[]
+  /** The memory's keys of the steps the MRs call for now, taken or not: one that failed is tried again only while it is here. */
+  called: ReadonlySet<string>
   /** Whether nothing is left that /gitlab should say: no step to take and none failed to try again. */
   isClear: boolean
 }
 
-const IDLE: Omit<Plan, 'drop'> = { wait: null, forget: [], found: [], start: [], take: [], isClear: false }
+const IDLE: Omit<Plan, 'drop'> = { wait: null, forget: [], found: [], start: [], take: [], called: new Set(), isClear: false }
 
 /**
  * A pass's plan from the open MRs (`rows`), who the user is and what they merged on each host (`own`), the steps' targets,
@@ -182,10 +184,13 @@ export function plan(input: {
     // With no step on there is nothing to try again, whatever another session's settings had it fail with.
     return { ...IDLE, drop, isClear: true }
   }
+  const hasRead = Object.keys(own).length > 0
   if (unknown.length > 0) {
-    return { ...IDLE, drop, wait: Object.keys(own).length > 0 ? `waiting for the inbox to say who you are on ${unknown.join(', ')}` : null }
+    return { ...IDLE, drop, wait: hasRead ? `waiting for the inbox to say who you are on ${unknown.join(', ')}` : null }
   }
-  const wanted = wantedMoves(rows, own, targets, memory, now)
+  const steps = calledFor(rows, own, targets)
+  const called = new Set(steps.map(one => keyOf(one.ticket, one.step)))
+  const wanted = steps.filter(one => isOpenStep(memory[keyOf(one.ticket, one.step)], now))
   const take = wanted.filter(one => started.includes(one.step))
   return {
     drop,
@@ -194,17 +199,18 @@ export function plan(input: {
     found: wanted.filter(one => !started.includes(one.step)).map(one => kept(one, 'settled', now)),
     start: STEPS.filter(step => targets[step].length > 0 && !started.includes(step)),
     take,
-    isClear: take.length === 0 && isNothingFailed(memory, [], targets),
+    called,
+    // Until the inbox has read any host, which MRs merged is not known, nor so which failed step is still called for.
+    isClear: hasRead && take.length === 0 && isNothingFailed(memory, [], called),
   }
 }
 
 /**
- * Whether no step failed and waits to be tried again: the memory, with this pass's endings laid over it. One of a step that
- * is off here, which a session with other settings took, is not tried again.
+ * Whether no step failed and waits to be tried again: the memory, with this pass's endings laid over it. One the MRs do not
+ * call for (its MR closed or went back to draft, or its step is off here) is not tried again.
  */
-function isNothingFailed(memory: MoveMemory, endings: readonly Kept[], targets: MoveTargets): boolean {
-  const isOn = (key: string) => STEPS.some(step => targets[step].length > 0 && key.endsWith(keyOf('', step)))
-  const now = new Map<string, MoveOutcome>(Object.entries(memory).flatMap(([key, one]) => (isOn(key) ? [[`${MOVE_PREFIX}${key}`, one.outcome] as const] : [])))
+function isNothingFailed(memory: MoveMemory, endings: readonly Kept[], called: ReadonlySet<string>): boolean {
+  const now = new Map<string, MoveOutcome>(Object.entries(memory).flatMap(([key, one]) => (called.has(key) ? [[`${MOVE_PREFIX}${key}`, one.outcome] as const] : [])))
   for (const one of endings) {
     now.set(one.key, one.record.outcome)
   }
@@ -291,14 +297,14 @@ export const noStep = (move: TicketMove, now: number): Ending => ({ ...kept(move
 
 /**
  * After the moves: the tickets as they are now, for their MRs' pages, and whether /gitlab has nothing left to say of the
- * moves: no step, of this pass or kept from an earlier one, failed and waits to be tried again.
+ * moves: no step, of this pass or kept from an earlier one the MRs still call for (`called`), failed and waits to be tried again.
  */
 export function endPass(
   tickets: Readonly<Record<string, Ticket>>,
   moves: readonly TicketMove[],
   endings: readonly Kept[],
   memory: MoveMemory,
-  targets: MoveTargets
+  called: ReadonlySet<string>
 ): { tickets: Record<string, Ticket>; isClear: boolean } {
   const current = { ...tickets }
   for (const move of moves) {
@@ -308,5 +314,5 @@ export function endPass(
       current[move.ticket] = { ...ticket, status: ended.status }
     }
   }
-  return { tickets: current, isClear: isNothingFailed(memory, endings, targets) }
+  return { tickets: current, isClear: isNothingFailed(memory, endings, called) }
 }
