@@ -31,12 +31,12 @@ const BUILT_PANEL = new URL('./panel.bundled.html', import.meta.url)
 
 /**
  * What the model reads of a row: where it is and what stands in its way, in the pane's own words. Titles, faces and
- * quoted comments go to the panel alone (`_meta`). Verdict and blocker words can carry GitLab's text (job names), so they
- * pass through `foreign` like any text from GitLab.
+ * quoted comments go to the panel alone (`_meta`), as does the key a press is made with. The key and address hold the
+ * project's path, and verdict and blocker words can carry job names, so all pass through `foreign` like any text from GitLab.
  */
 const forModel = (row: RowModel) => ({
-  key: row.key,
-  url: row.mr.href,
+  key: foreign(row.key, URL_ROOM),
+  url: foreign(row.mr.href, URL_ROOM),
   verdict: row.verdict !== null ? foreign(row.verdict.words) : null,
   blocker: row.blocker !== null ? foreign(row.blocker.text) : null,
   move: row.verdict?.move?.label ?? null,

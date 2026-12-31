@@ -52,11 +52,10 @@ const mrs = (): Mr[] => [
 ]
 
 /**
- * A GitLab that answers the plugin's documents from `mrs()`. `writes` hears of each write: a merge as `<iid>@<head>`, as
- * the mod's tests record one, and a rebase as `rebase <iid>`.
+ * A GitLab that answers the plugin's documents from `all`, the MRs of `mrs()` unless given. `writes` hears of each write: a
+ * merge as `<iid>@<head>`, as the mod's tests record one, and a rebase as `rebase <iid>`.
  */
-export function fakeGitLab(): GitLab & { writes: string[] } {
-  const all = mrs()
+export function fakeGitLab(all: Mr[] = mrs()): GitLab & { writes: string[] } {
   const open = () => all.filter(mr => mr.state === 'opened')
   const writes: string[] = []
   const answers: Answers = {
