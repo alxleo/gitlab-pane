@@ -23,6 +23,7 @@ import type { Lately } from './landed'
 import { readLanded } from './landed-read'
 import { foreign, line, URL_ROOM } from './model-text'
 import { parseMrUrl } from './mr-url'
+import { PROBLEM_ROOM } from './problems'
 
 import type { InboxMr, InboxSnapshot, InboxState, Landed } from '../types'
 
@@ -101,7 +102,7 @@ async function applyInbox($: EngineInterface, snapshot: InboxSnapshot): Promise<
   const readAt = await $.clock.now()
   const shown = carryOver((await read($, inboxAtom)).snapshot, snapshot)
   const seen = await marksOf($, shown.mrs, shown)
-  const problem = problemOf(shown)
+  const problem = problemOf(shown, PROBLEM_ROOM)
   const failing = Object.values(shown.hosts).find(one => one.failure !== null)?.failure
   if (problem === null || failing === null || failing === undefined) {
     await clear($, 'inbox')
@@ -231,7 +232,7 @@ export async function inboxNews($: EngineInterface): Promise<{ count: number; ke
 
 export async function inboxView($: EngineInterface) {
   const [inbox, open, cards, now, context] = await Promise.all([read($, inboxAtom), read($, inboxOpenAtom), read($, inboxCardsAtom), $.clock.now(), contextOf($)])
-  return { inbox, isHere: context.here.isOn, sections: sectionsOf(inbox.snapshot, inbox.seen, context), problem: problemOf(inbox.snapshot), open, cards, now }
+  return { inbox, isHere: context.here.isOn, sections: sectionsOf(inbox.snapshot, inbox.seen, context), problem: problemOf(inbox.snapshot, URL_ROOM), open, cards, now }
 }
 
 /** Opens one rule, as a tab, closing the one open before; the open one closes. */
