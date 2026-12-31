@@ -2435,6 +2435,50 @@ test('a page that could not read where replies go says why, offers none, and rea
   await ui.unmount()
 })
 
+/** Characters the engine refuses a whole drawing for: a null, a bell, an escape, and one past ASCII. */
+const REFUSED = '\u0000\u0007\u001B[31m\u0085'
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(
+    `control characters in what GitLab sends, a setting or a pasted reply leave no pane blank on the ${surface}`,
+    { options: { jiraUrl: 'https://jira.example.com/\u0007x' } },
+    async ($, on) => {
+      const clock = mock.clock(on, { now: NOW })
+      const said = (text: string) => `${text}${REFUSED}`
+      const person = { ...user('reviewer'), name: said('Rae') }
+      const mr = rawMr(12, {
+        title: said('fix: [ABC-1] thing'),
+        description: `## Summary\n\n${said('Does a thing.')}\n\n- ${said('one')}`,
+        sourceBranch: said('fix/thing'),
+        approvedBy: { nodes: [person] },
+        discussions: { nodes: [{ ...thread(''), notes: { nodes: [note(said('Rename tmp, please.'), 'reviewer', { author: person })] } }] },
+      })
+      const posted: string[] = []
+      const reply = ({ body }: ReplyMutationVariables) => {
+        posted.push(body)
+        return { data: null, errors: [{ message: said('no permission') }] }
+      }
+      engine(on, { mrs: [mr], isDown: false, reply })
+      await $.session.start({ cwd: '/', surface, isInteractive: true })
+      await clock.settle()
+      const ui = await $.ui.mount({ ...PANE, surface })
+      const button = async (prefix: string) => (await ui.findAll({ type: 'Button' })).find(keyed(prefix))
+      expect((await button('open-12-'))?.props.label).toContain('thing [31m')
+      await ui.press({ key: (await button('open-12-'))?.key ?? '' })
+      await clock.settle()
+      expect((await ui.findAll({ type: 'Markdown' })).map(markdown => String(markdown.props.text)).join('\n')).toContain('Rename tmp, please. [31m')
+      await ui.press({ key: (await button('reply-open-'))?.key ?? '' })
+      await ui.input({ key: 'reply-box', text: said('Renamed.') })
+      expect(await ui.find({ type: 'Text', text: /^Renamed\. \[31m/u })).toBeDefined()
+      await ui.press({ key: (await button('reply-post-'))?.key ?? '' })
+      // What is drawn is cleaned, not what is sent.
+      expect(posted).toEqual([said('Renamed.')])
+      expect(await ui.find({ type: 'Text', text: /refused the reply: no permission \[31m/u })).toBeDefined()
+      await ui.unmount()
+    }
+  )
+}
+
 test('a reply GitLab kept closes its box even when the MR cannot be read again at once', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const fake: Fake = { mrs: [rawMr(12, { discussions: { nodes: [thread('Rename tmp, please.', 'reviewer')] } })], isDown: false }

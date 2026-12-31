@@ -13,7 +13,7 @@ export type DiffLine = { oldLine: number | null; newLine: number | null; type: s
 /** How many lines of the diff a thread shows, ending at the commented line: enough to recognise the place, not to review it. */
 export const EXCERPT_LINES = 5
 
-/** The text without what a drawing of code refuses: every control character but the tab. */
+/** A line of a diff without its control characters but tabs: a line end in it would split the line in two. */
 const drawable = (text: string): string => text.replace(/(?!\t)\p{Cc}/gu, '')
 
 const signOf = (line: DiffLine): string => (line.type === 'new' ? '+' : line.type === 'old' ? '-' : ' ')

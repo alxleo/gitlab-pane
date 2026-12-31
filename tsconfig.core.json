@@ -42,6 +42,7 @@
     "hooks/ask-usual.ts",
     "hooks/attention.ts",
     "hooks/avatar.ts",
+    "hooks/controls.ts",
     "hooks/decode.ts",
     "hooks/drawing.ts",
     "hooks/failure.ts",

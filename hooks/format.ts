@@ -9,8 +9,8 @@ import type { GitLabMarkdown, Job, MrCard, Ran, Stage, Usual } from '../types'
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
 /**
- * A line of someone else's words as a drawing takes it: a control character (a carriage return, an escape, a line break) is
- * refused in drawn text and can blank the whole pane, so each is a space, and runs of spaces are one.
+ * Someone else's words on one line: each control character (a line break, a carriage return, an escape) is a space, and runs
+ * of spaces are one.
  */
 export const drawnLine = (text: string): string =>
   text
