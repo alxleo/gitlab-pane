@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 
 import { decodeGraphql } from '../hooks/decode'
 import { Failure } from '../hooks/failure'
-import { isAbsentOptional, leaderProblems, problemLines, reportedProblems, withProblem } from '../hooks/problems'
+import { inherited, isAbsentOptional, leaderProblems, problemLines, reportedProblems, withProblem } from '../hooks/problems'
 
 test('a failure carries the kind it was detected as, and only an absent optional tool is no problem', async () => {
   expect(withProblem({}, 'gitlab', new Failure('no-token', 'no GitLab token for git.corp.com'), 0)).toEqual({
@@ -26,6 +26,16 @@ test('what only the session that reads GitLab works for is told to the others, a
   // With the time it failed at, not when the leader last read; a leader on an older version tells no time, and is given that one.
   expect(reportedProblems(told, 9).suggested).toEqual({ message: 'boom', kind: 'failed', at: 5 })
   expect(reportedProblems({ suggested: { message: 'boom', kind: 'failed' } }, 9).suggested?.at).toBe(9)
+})
+
+test('a session that takes over the reading takes over what the last one failed with, but for what it has read or asked since', () => {
+  const failed = (message: string, at: number) => ({ message, kind: 'failed', at }) as const
+  const told = { gitlab: failed('down', 5), usual: failed('503', 5), avatars: failed('no picture', 5) }
+  // What it tried itself stands over what it was told, and the read it takes over with answers for GitLab.
+  expect(inherited({ avatars: failed('mine', 3) }, told, null)).toEqual({ usual: told.usual, avatars: failed('mine', 3) })
+  // The run times are asked for at their own pace: one that failed before this session last asked is old news, a later one is not.
+  expect(Object.keys(inherited({}, told, 6))).toEqual(['avatars'])
+  expect(Object.keys(inherited({}, told, 4))).toEqual(['usual', 'avatars'])
 })
 
 test('a problem is one clean line whatever GitLab wrote in it, and names every one of sixty repos that failed', () => {

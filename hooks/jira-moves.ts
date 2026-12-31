@@ -179,7 +179,8 @@ export function plan(input: {
   const drop = started.filter(step => targets[step].length === 0)
   const unknown = unknownHosts(rows, own)
   if (memory === null || !isMovingTickets(targets)) {
-    return { ...IDLE, drop }
+    // With no step on there is nothing to try again, whatever another session's settings had it fail with.
+    return { ...IDLE, drop, isClear: true }
   }
   if (unknown.length > 0) {
     return { ...IDLE, drop, wait: Object.keys(own).length > 0 ? `waiting for the inbox to say who you are on ${unknown.join(', ')}` : null }

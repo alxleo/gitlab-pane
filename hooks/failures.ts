@@ -3,8 +3,9 @@ import type { EngineInterface } from 'claude-code'
 
 import { line, type ModelLine } from './model-text'
 import { isEqual } from './equal'
-import { LEADER_SOURCES, leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
-import { readRole } from './data'
+import { inherited, LEADER_SOURCES, leaderProblems, problemLines, reportedProblems, withoutProblem, withoutTime, withProblem } from './problems'
+import { readReads, readRole } from './data'
+import type { Snapshot } from './snapshot'
 
 import type { Problems, ProblemSource } from '../types'
 
@@ -40,14 +41,26 @@ export async function drawnProblems($: EngineInterface): Promise<Problems> {
   return { ...told, ...own }
 }
 
-/** What this session's own reads failed with, for the leader to tell the others. */
+/** What the leader last failed with, or took over from the one before it, to tell the others. */
 export async function readLeaderProblems($: EngineInterface) {
   return leaderProblems(await read($, problemsAtom))
 }
 
-/** What the session that reads GitLab says it failed with; none when this session is that one. */
-export async function setReportedProblems($: EngineInterface, shared: Parameters<typeof reportedProblems>[0], at: number): Promise<void> {
-  const next = reportedProblems(shared, at)
+/**
+ * This session has now read in the last leader's place, so what that one told is this session's to say from here on, to the
+ * others too, until its own asking says otherwise (`inherited`): some sources are asked only at a pace of their own.
+ */
+export async function inheritProblems($: EngineInterface): Promise<void> {
+  const [told, { usualAt }] = await Promise.all([read($, reportedAtom), readReads($)])
+  if (Object.keys(told).length > 0) {
+    await update($, problemsAtom, own => inherited(own, told, usualAt))
+    await update($, reportedAtom, () => ({}))
+  }
+}
+
+/** What the last session to read GitLab for the others says, in its snapshot, that it failed with; null once that is no longer the last thing known. */
+export async function setReportedProblems($: EngineInterface, from: Pick<Snapshot, 'problems' | 'fetchedAt' | 'attemptedAt'> | null): Promise<void> {
+  const next = from !== null ? reportedProblems(from.problems, from.fetchedAt ?? from.attemptedAt) : {}
   if (!isEqual(await read($, reportedAtom), next)) {
     await update($, reportedAtom, () => next)
   }

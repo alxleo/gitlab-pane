@@ -21,7 +21,7 @@ import {
 } from './data'
 import { refreshDetails } from './detail'
 import { Failure, together } from './failure'
-import { clear, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
+import { clear, inheritProblems, quietly, readLeaderProblems, record, setReportedProblems } from './failures'
 import { serialised } from './in-flight'
 import { leaseTick } from './lease-store'
 import { ago } from './format'
@@ -107,7 +107,6 @@ async function adopt($: EngineInterface, snapshot: Snapshot, isLeader = false): 
   await setPoll($, pollOf(snapshot))
   // The reasons its failed jobs failed were fetched once, by the leader, and come with the snapshot: this session fetches none.
   const open = await applyCards($, [...snapshot.rows, ...waiting], now, async card => failuresFrom(snapshot.failures[String(card.pipeline?.id ?? 0)]))
-  await setReportedProblems($, isLeader ? {} : snapshot.problems, snapshot.fetchedAt ?? snapshot.attemptedAt)
   await changeReads($, state => ({ ...state, adopted: snapshot.version }))
   quietly($, readJira($, open, now), 'jira')
 }
@@ -177,6 +176,7 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
   const now = await $.clock.now()
   // Only now, not before the read: while a slow read is out, what the last one failed with is still the last thing known.
   await clear($, 'gitlab')
+  await inheritProblems($)
   if (answers.length === 0) {
     const all = together(failures)
     await record($, 'gitlab', all)
@@ -234,8 +234,6 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
   if (snapshot.version !== (await readReads($)).adopted) {
     await adopt($, snapshot, true)
   } else {
-    // This session has now read for itself, as in `adopt`: what the last leader told is no longer the last thing known.
-    await setReportedProblems($, {}, 0)
     quietly($, refreshDetails($))
   }
   afterRead(
@@ -246,8 +244,12 @@ async function lead($: EngineInterface, previous: Snapshot | null, pins: readonl
 }
 
 /** The leader's turn: reads when a read is due (the pace, a new pin, a request), else draws what is in the store. */
-async function leadTick($: EngineInterface, own: readonly Pinned[]): Promise<void> {
+async function leadTick($: EngineInterface, own: readonly Pinned[], isNewLeader: boolean): Promise<void> {
   const [snapshot, reads, now, asked] = await Promise.all([loadSnapshot($), readReads($), $.clock.now(), readRefreshes($)])
+  if (isNewLeader && snapshot !== null) {
+    // It may not have followed the last leader to its end, or have forgotten what that one told while nobody led.
+    await setReportedProblems($, snapshot)
+  }
   const pins = await pinsToRead($, own)
   const last = Math.max(snapshot?.attemptedAt ?? 0, reads.attemptedAt ?? 0)
   const isAsked = asked > reads.refreshed
@@ -283,9 +285,10 @@ async function followTick($: EngineInterface): Promise<void> {
   const [snapshot, reads] = await Promise.all([loadSnapshot($), readReads($)])
   if (snapshot !== null && snapshot.version !== reads.adopted) {
     await adopt($, snapshot)
-  } else if (snapshot !== null) {
-    // A session that led until now drew this one as its own, and took no one's word for what failed.
-    await setReportedProblems($, snapshot.problems, snapshot.fetchedAt ?? snapshot.attemptedAt)
+  }
+  if (snapshot !== null) {
+    // One it has drawn already too: a session that led until now drew it as its own, and took no one's word for what failed.
+    await setReportedProblems($, snapshot)
   }
   await followInboxTick($)
   // This tick worked, and what the reads themselves fail with is the leader's to say, once it has shared a snapshot.
@@ -309,7 +312,7 @@ async function watchTick($: EngineInterface, own: readonly Pinned[]): Promise<vo
   }
   await changeReads($, state => ({ ...state, failures: failures.length > 0 ? state.failures + 1 : 0 }))
   // Only now that this session has read for itself: until then, what the last leader told is the last thing known.
-  await setReportedProblems($, {}, 0)
+  await setReportedProblems($, null)
   await applyCards($, cards, now, (card, jobs) => readFailures($, card, jobs))
 }
 
@@ -320,6 +323,7 @@ async function watchTick($: EngineInterface, own: readonly Pinned[]): Promise<vo
 async function stepOnce($: EngineInterface): Promise<void> {
   const own = await readPins($)
   const tick = await leaseTick($, { isDrawing: await notePaneDrawn($), raisedPins: own.filter(isRaised).length })
+  const isNewLeader = (await readRole($)) !== 'leader'
   await setRole($, tick.role)
   if (tick.problem !== null) {
     await record($, 'store', tick.problem)
@@ -329,7 +333,7 @@ async function stepOnce($: EngineInterface): Promise<void> {
   await publishPins($, own)
   switch (tick.role) {
     case 'leader':
-      return leadTick($, own)
+      return leadTick($, own, isNewLeader)
     case 'follower':
       return followTick($)
     // No pane is drawn anywhere, so no leader reads the inbox: the band above the prompt still wants it (inbox-turn.ts).
@@ -338,7 +342,7 @@ async function stepOnce($: EngineInterface): Promise<void> {
       return inboxAlone($)
     case 'idle':
       // Nobody is left to take back what the last leader told, and this session reads nothing that could.
-      await setReportedProblems($, {}, 0)
+      await setReportedProblems($, null)
       return inboxAlone($)
   }
 }

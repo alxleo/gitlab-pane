@@ -137,6 +137,9 @@ test('a pass with nothing to take and nothing to try again clears what /gitlab s
   expect(planned([]).isClear).toBe(true)
   expect(planned([], ME, { 'ABC-9>done': record('failed') }).isClear).toBe(false)
   expect(planned([inReview()]).isClear).toBe(false)
+  // With no step on, nothing is ever tried again, so what another session's settings had it fail with goes; while the user is not known yet, it stays.
+  expect(planned([inReview()], ME, {}, { targets: moveTargets([], []) }).isClear).toBe(true)
+  expect(planned([inReview()], {}).isClear).toBe(false)
 })
 
 test('a ticket that is done, may be done, or is already where the step leads or past it, is left as it is', () => {

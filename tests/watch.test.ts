@@ -3388,6 +3388,38 @@ test('a session that leads again forgets what the one between reported, though i
   expect((await gitlabCommand($)).text).toBe('GitLab pane open')
 })
 
+test('a session that leads again says, and tells the others, what the one between failed with, until it asks for that itself', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const fake: Fake = { mrs: [rawMr(12)], isDown: false }
+  const { store, panes } = engine(on, fake)
+  // It leads and reads the run times, so it asks for them again only half an hour on.
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await clock.advance(2 * 60_000)
+  const usual = { kind: 'server' as const, message: 'gitlab.com/g/p: HTTP 503', at: clock.now() }
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  const avatars = { kind: 'network' as const, message: '1 picture could not be fetched', at: clock.now() }
+  store.set('snapshot', snapshotOf([sharedCard(12)], 'other', clock.now(), { problems: { usual, avatars } }))
+  await clock.advance(4_000)
+  // No session leads for a while, in which this one forgets what it was told; then it is asked, and reads again.
+  panes.clear()
+  store.delete('lease')
+  await clock.advance(4_000)
+  fake.mrs = [rawMr(12), rawMr(13, { updatedAt: stamp(clock) })]
+  await gitlabCommand($)
+  await clock.settle()
+  await clock.advance(2 * 60_000)
+  // The pictures are asked for after every read, so what was said of those is over by its second one.
+  const said = async () => (await gitlabCommand($)).text
+  expect(await said()).toMatch(/UTC\) · usual: gitlab\.com\/g\/p: HTTP 503 \([\d:]+ UTC\)$/u)
+  const shared = readSnapshot(store.get('snapshot'))
+  expect([shared?.by, shared?.problems]).toEqual(['session-a', { usual }])
+  // Its own pass over the run times works: nobody is told of the old failure any more.
+  await clock.advance(USUAL_EVERY_MS + 2 * 60_000)
+  expect(await said()).toBe('GitLab pane open')
+  expect(readSnapshot(store.get('snapshot'))?.problems).toEqual({})
+})
+
 test('once no session leads, what the last one that did reported is no longer listed', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const { store, panes } = engine(on, { mrs: [], isDown: false })
