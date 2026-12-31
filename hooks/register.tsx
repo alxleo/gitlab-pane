@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
 
+import { cleanDrawing } from './controls'
 import { readHosts, readPoll, startData } from './data'
 import { field, isFilled, text } from './decode'
 import { messageOf } from './failure'
@@ -185,7 +186,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     health.draws += 1
     try {
-      const tree = await drawPane($, e)
+      const tree = cleanDrawing(await drawPane($, e))
       drawn(e.props.scroll.offset)
       health.last = line`drew ${JSON.stringify(tree).length} characters on ${e.surface}`
       return tree

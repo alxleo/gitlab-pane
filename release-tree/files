@@ -19,6 +19,7 @@ hooks/card.tsx
 hooks/choices.ts
 hooks/closers.ts
 hooks/data.ts
+hooks/controls.ts
 hooks/decode.ts
 hooks/drawing.ts
 hooks/faces.tsx
