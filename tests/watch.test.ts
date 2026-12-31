@@ -1304,6 +1304,34 @@ test(
 )
 
 test(
+  'a move that failed is said in /gitlab while its MR calls for it, whatever else moves, and no longer once that MR is a draft again',
+  { options: { jiraUrl: 'https://jira.example.com/', jiraInReview: ['In Review'] } },
+  async ($, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const fake: Fake = { mrs: [mine(null)], isDown: false, ticketsKnown: ['ABC-1', 'ABC-2'] }
+    const { jiraMoves } = engine(on, fake)
+    const said = async () => (await gitlabCommand($)).text
+
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    await clock.settle()
+    await clock.advance(2 * 60_000)
+    fake.isMoveDown = true
+    const first = mine(stamp(clock))
+    fake.mrs = [first]
+    await clock.advance(2 * 60_000)
+    fake.isMoveDown = false
+    fake.mrs = [first, { ...mine(stamp(clock)), iid: '13', title: 'feat: [ABC-2] Other' }]
+    await clock.advance(2 * 60_000)
+    expect(jiraMoves).toEqual(['ABC-1 In Review', 'ABC-2 In Review'])
+    expect(await said()).toContain('jira-moves: ABC-1: Error: dial tcp: i/o timeout')
+    await clock.settle()
+    fake.mrs = [{ ...mine(stamp(clock)), draft: true }]
+    await clock.advance(2 * 60_000)
+    expect(await said()).toBe('GitLab pane open')
+  }
+)
+
+test(
   'with acli missing, a move is said in /gitlab and Jira is asked again only after a while',
   { options: { jiraUrl: 'https://jira.example.com/', jiraInReview: ['In Review'] } },
   async ($, on) => {
