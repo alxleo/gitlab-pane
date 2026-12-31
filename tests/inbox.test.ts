@@ -1137,9 +1137,11 @@ test('a failed read says why and keeps the rules it last applied', async ($, on)
   await ui.unmount()
 })
 
-test('an inbox document GitLab answers with errors and no data is the server’s failure: the Inbox tab says its words, and a pane that has read nothing says so', async ($, on) => {
+test('an inbox document GitLab answers with errors and no data is the server’s failure: the Inbox tab says its words in one clean line, /gitlab all of them, and a pane that has read nothing says so', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
-  const world: World = { ...emptyWorld(), queueErrors: 'Timeout on validation of query' }
+  // Longer than the 300 characters the tab has for a host.
+  const more = ' and more'.repeat(40)
+  const world: World = { ...emptyWorld(), queueErrors: `Timeout\n\non\u202E validation\u0007 of query${more}` }
   // Mine's own read is out, so the pane has read nothing and tells what is wrong with the inbox.
   let release = () => {}
   const answered = new Promise<void>(resolve => {
@@ -1152,7 +1154,8 @@ test('an inbox document GitLab answers with errors and no data is the server’s
   await clock.advance(FIRST_SYNC_MS)
   expect((await ui.find({ type: 'Text', text: /^Inbox: /u }))?.text).toBe('Inbox: the server answered with an error: it is tried again, or press ↻')
   await ui.press({ key: 'tab-inbox' })
-  expect((await ui.find({ type: 'Text', text: /sync failed/u }))?.text).toBe('sync failed: review queue: Timeout on validation of query')
+  expect((await ui.find({ type: 'Text', text: /sync failed/u }))?.text).toBe(`sync failed: ${`review queue: Timeout on validation of query${more}`.slice(0, 299)}…`)
+  expect((await $.command.run({ ...typed(''), command: 'gitlab' })).text).toContain(`inbox: review queue: Timeout on validation of query${more} (`)
   release()
   await ui.unmount()
 })

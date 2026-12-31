@@ -16,8 +16,14 @@ test('a host that did not answer keeps what it last said, with the reason; one t
   expect(now.hosts['b.com']).toEqual({ user: 'me', failure: down.failure })
   const partly = { at: NOW + 1, hosts: { 'a.com': { user: 'me', failure: null }, 'b.com': { user: 'me', failure: down.failure } }, mrs: [], landed: [] }
   expect(carryOver(was, partly)).toEqual(partly)
-  expect(problemOf(now)).toBe('b.com: b.com failed')
-  expect(problemOf(snapshot([]))).toBeNull()
+  expect(problemOf(now, 80)).toBe('b.com: b.com failed')
+  expect(problemOf(snapshot([]), 80)).toBeNull()
+})
+
+test('why a read fell short is one clean line, each host’s words cut on their own so none hides another’s', () => {
+  const failed = (message: string) => ({ user: 'me', failure: { kind: 'server' as const, message } })
+  const hosts = { 'a.\u202Ecom': failed(`not\n\n\u202Ein\u0007 this group${' and more'.repeat(9)}`), 'b.com': failed('down') }
+  expect(problemOf(snapshot([], hosts), 30)).toBe('a.com: not in this group and more an…; b.com: down')
 })
 
 test('a snapshot kept before merged MRs were listed reads as none merged, and a list keeps the entries that are entries', () => {

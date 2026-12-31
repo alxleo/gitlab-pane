@@ -43,7 +43,7 @@ export const withoutProblem = (all: Problems, source: ProblemSource): Problems =
  * The characters a source's words are cut to. One message can join a failure for each repo or MR on the pane, each some 160
  * characters long, and a cut would hide whichever come last: this holds sixty, and still bounds what a server sends.
  */
-const PROBLEM_ROOM = 10_000
+export const PROBLEM_ROOM = 10_000
 
 /**
  * One line per source that last failed, oldest source first, as `jira: acli is not installed (12:03:04 UTC)`. The words may

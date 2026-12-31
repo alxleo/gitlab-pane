@@ -3,6 +3,7 @@
 import { field, isRecord, records, text, textOrNull } from './decode'
 import { isFailureKind } from './failure'
 import { keptLanded } from './landed'
+import { foreign } from './model-text'
 
 import type { InboxHost, InboxKind, InboxMr, InboxSignal, InboxSnapshot } from '../types'
 
@@ -102,9 +103,12 @@ export function carryOver(previous: InboxSnapshot, fresh: InboxSnapshot): InboxS
   }
 }
 
-/** Why the last read fell short, in a line: each failing host's words, with the host before them when there are several. */
-export function problemOf(snapshot: InboxSnapshot): string | null {
-  const failing = Object.entries(snapshot.hosts).flatMap(([host, one]) => (one.failure === null ? [] : [{ host, message: one.failure.message }]))
+/**
+ * Why the last read fell short, in a line: each failing host's words, with the host before them when there are several. The
+ * words can be the server's, so each host's are cleaned and cut at `room` characters on their own, and hide no other's.
+ */
+export function problemOf(snapshot: InboxSnapshot, room: number): string | null {
+  const failing = Object.entries(snapshot.hosts).flatMap(([host, one]) => (one.failure === null ? [] : [{ host: foreign(host), message: foreign(one.failure.message, room) }]))
   const several = Object.keys(snapshot.hosts).length > 1
   return failing.length === 0 ? null : failing.map(one => (several ? `${one.host}: ${one.message}` : one.message)).join('; ')
 }
