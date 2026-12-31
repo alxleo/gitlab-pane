@@ -1,5 +1,7 @@
 // What the pane says when nothing has been read yet and a source has failed: one line per source, with the fix. The hint
 // follows the kind of failure, never its message, so a change in how tokens or hosts are found changes no wording here.
+import { foreign, URL_ROOM } from './model-text'
+
 import type { FailureKind, Problems, ProblemSource } from '../types'
 
 const NAMES: Record<ProblemSource, string> = {
@@ -19,7 +21,7 @@ const NAMES: Record<ProblemSource, string> = {
 /** The sources whose failure keeps the pane empty, in the order they are told. */
 const FIRST: readonly ProblemSource[] = ['gitlab', 'jira', 'inbox']
 
-// A failure that is only `failed` or `unknown` has no fix to name, so it says its own words.
+// A failure that is only `failed` or `unknown` has no fix to name, so it says its own words, cleaned, as they can be the server's.
 const FIX: Partial<Record<FailureKind, string>> = {
   'not-installed': 'its command-line tool is not installed: install it, then press ↻',
   'no-token': 'no access token: set one, or sign in, then press ↻',
@@ -43,6 +45,6 @@ export function firstRunLines(problems: Problems, hasRead: boolean): string[] {
     if (problem === undefined || (problem.kind === 'not-installed' && source !== 'gitlab')) {
       return []
     }
-    return [`${NAMES[source]}: ${FIX[problem.kind] ?? problem.message}`]
+    return [`${NAMES[source]}: ${FIX[problem.kind] ?? foreign(problem.message, URL_ROOM)}`]
   })
 }

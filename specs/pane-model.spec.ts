@@ -20,6 +20,10 @@ import type { CheckStatus, InboxMr, Landed, Merging, MrCard, Pressed } from '../
 /** GitLab says the person may merge and push, on this head. */
 const CAN: Merging = { head: 'abc123', isRebasing: false, isAutoMerging: false, canMerge: true, canPush: true }
 
+/** An error with line breaks, control and invisible characters, longer than the 300 characters it is cut to, and how the pane says it. */
+const RAW = `not\n\n\u202Ein\u0007 this group${' and more'.repeat(40)}`
+const CLEAN = `${`not in this group${' and more'.repeat(40)}`.slice(0, 299)}…`
+
 /** The pane's model over these cards, every piece of a row costing `cost(piece)` characters. */
 const modelOf = (cards: MrCard[], over: Partial<PaneInput> = {}, cost: (piece: Piece, row: RowModel) => number = () => 1_000, room = 79_000) =>
   buildPane(
@@ -65,6 +69,12 @@ test('beside the tabs, the age of the cards, and ↻ dim while this session read
   const failed = { fetchedAt: NOW - 600_000, error: 'connection refused', hosts: { [HOST]: { fetchedAt: NOW - 600_000, error: 'connection refused' } } }
   expect(modelOf([], { poll: failed }).status).toEqual({ text: 'updated 10m ago', isWarning: true })
   expect(modelOf([], { poll: failed }).footer).toMatchObject({ text: 'GitLab read failed: connection refused; showing 10m old data', isWarning: true })
+  // A server's words are one clean line, cut before what the pane says after them; so is a host the shared store names.
+  const at = NOW - 600_000
+  const hosts = { [HOST]: { fetchedAt: at, error: RAW }, 'b.\u202Eexample': { fetchedAt: at, error: 'down' }, 'c.\u202Eexample': { fetchedAt: at, error: null } }
+  expect(modelOf([], { poll: { fetchedAt: at, error: RAW, hosts } }).footer.text).toBe(
+    `GitLab read failed: ${HOST}: ${CLEAN}; showing 10m old data; b.example: down; showing 10m old data · c.example updated 10m ago`
+  )
   // Whether a raised MR wakes Claude is a bell, struck through once wakes are off, which says so under the pointer.
   expect(modelOf([]).wake).toEqual({ mark: '🔔', hint: 'raised MRs wake Claude' })
   expect(modelOf([], { isWaking: false }).wake).toEqual({ mark: '🔕', hint: "raised MRs don't wake Claude" })
@@ -259,6 +269,7 @@ test('while nothing has been read, one line per failing source says what to do, 
   }
   expect(firstRunLines(failures, false)).toEqual(['GitLab: no access token: set one, or sign in, then press ↻', 'Inbox: boom'])
   expect(firstRunLines({ gitlab: { message: 'x', at: NOW, kind: 'network' } }, false)).toEqual(['GitLab: cannot be reached: check the network or VPN, then press ↻'])
+  expect(firstRunLines({ inbox: { message: RAW, at: NOW, kind: 'failed' } }, false)).toEqual([`Inbox: ${CLEAN}`])
   // Once something has been read the pane has cards to show and the footer says the rest.
   expect(firstRunLines(failures, true)).toEqual([])
   const unread = { fetchedAt: null, attemptedAt: NOW, error: 'x', hosts: {}, failures: 1, ticketsAt: null, usualAt: null }
