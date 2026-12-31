@@ -179,7 +179,8 @@ export function plan(input: {
   const drop = started.filter(step => targets[step].length === 0)
   const unknown = unknownHosts(rows, own)
   if (memory === null || !isMovingTickets(targets)) {
-    return { ...IDLE, drop }
+    // With no step on there is nothing to try again, whatever another session's settings had it fail with.
+    return { ...IDLE, drop, isClear: true }
   }
   if (unknown.length > 0) {
     return { ...IDLE, drop, wait: Object.keys(own).length > 0 ? `waiting for the inbox to say who you are on ${unknown.join(', ')}` : null }
@@ -193,13 +194,17 @@ export function plan(input: {
     found: wanted.filter(one => !started.includes(one.step)).map(one => kept(one, 'settled', now)),
     start: STEPS.filter(step => targets[step].length > 0 && !started.includes(step)),
     take,
-    isClear: take.length === 0 && isNothingFailed(memory, []),
+    isClear: take.length === 0 && isNothingFailed(memory, [], targets),
   }
 }
 
-/** Whether no step failed and waits to be tried again: the memory, with this pass's endings laid over it. */
-function isNothingFailed(memory: MoveMemory, endings: readonly Kept[]): boolean {
-  const now = new Map(Object.entries(memory).map(([key, one]) => [`${MOVE_PREFIX}${key}`, one.outcome]))
+/**
+ * Whether no step failed and waits to be tried again: the memory, with this pass's endings laid over it. One of a step that
+ * is off here, which a session with other settings took, is not tried again.
+ */
+function isNothingFailed(memory: MoveMemory, endings: readonly Kept[], targets: MoveTargets): boolean {
+  const isOn = (key: string) => STEPS.some(step => targets[step].length > 0 && key.endsWith(keyOf('', step)))
+  const now = new Map<string, MoveOutcome>(Object.entries(memory).flatMap(([key, one]) => (isOn(key) ? [[`${MOVE_PREFIX}${key}`, one.outcome] as const] : [])))
   for (const one of endings) {
     now.set(one.key, one.record.outcome)
   }
@@ -292,7 +297,8 @@ export function endPass(
   tickets: Readonly<Record<string, Ticket>>,
   moves: readonly TicketMove[],
   endings: readonly Kept[],
-  memory: MoveMemory
+  memory: MoveMemory,
+  targets: MoveTargets
 ): { tickets: Record<string, Ticket>; isClear: boolean } {
   const current = { ...tickets }
   for (const move of moves) {
@@ -302,5 +308,5 @@ export function endPass(
       current[move.ticket] = { ...ticket, status: ended.status }
     }
   }
-  return { tickets: current, isClear: isNothingFailed(memory, endings) }
+  return { tickets: current, isClear: isNothingFailed(memory, endings, targets) }
 }

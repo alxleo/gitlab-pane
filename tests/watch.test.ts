@@ -3390,6 +3390,98 @@ test('a session that leads again forgets what the one between reported, though i
   expect((await gitlabCommand($)).text).toBe('GitLab pane open')
 })
 
+test('a session that leads again says, and tells the others, what the one between failed with, until it asks for that itself', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let answer = () => {}
+  const answered = new Promise<void>(resolve => {
+    answer = resolve
+  })
+  let isHeld = false
+  const fake: Fake = { mrs: [rawMr(12)], isDown: false }
+  const { store, panes, gitlab } = engine(on, fake, {}, {}, { held: operation => (isHeld && operation === 'Usual' ? answered : Promise.resolve()) })
+  const asks = () => operations(gitlab.requests).filter(name => name === 'Usual').length
+  // It leads and reads the run times, so by their pace it would ask for them again only half an hour on.
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  await clock.advance(2 * 60_000)
+  // Leading again after a session that failed with nothing leaves them at that pace.
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  store.set('snapshot', snapshotOf([sharedCard(12)], 'other', clock.now()))
+  await clock.advance(4_000)
+  store.delete('lease')
+  await clock.advance(2 * 60_000)
+  expect(readSnapshot(store.get('snapshot'))?.by).toBe('session-a')
+  expect(asks()).toBe(1)
+  isHeld = true
+  const usual = { kind: 'server' as const, message: 'gitlab.com/g/p: HTTP 503', at: clock.now() }
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  const avatars = { kind: 'network' as const, message: '1 picture could not be fetched', at: clock.now() }
+  store.set('snapshot', snapshotOf([sharedCard(12)], 'other', clock.now(), { problems: { usual, avatars } }))
+  await clock.advance(4_000)
+  // No session leads for a while, in which this one forgets what it was told; then it is asked, and reads again.
+  panes.clear()
+  store.delete('lease')
+  await clock.advance(4_000)
+  fake.mrs = [rawMr(12), rawMr(13, { updatedAt: stamp(clock) })]
+  await gitlabCommand($)
+  await clock.settle()
+  await clock.advance(2 * 60_000)
+  // It has asked for both since: the pictures came, so what was said of those is over, and the run times are still out.
+  const said = async () => (await gitlabCommand($)).text
+  expect(await said()).toMatch(/UTC\) · usual: gitlab\.com\/g\/p: HTTP 503 \([\d:]+ UTC\)$/u)
+  const shared = readSnapshot(store.get('snapshot'))
+  expect([shared?.by, shared?.problems]).toEqual(['session-a', { usual }])
+  // They come: nobody is told of the old failure any more.
+  answer()
+  await clock.settle()
+  expect(await said()).toBe('GitLab pane open')
+  await clock.advance(2 * 60_000)
+  expect(readSnapshot(store.get('snapshot'))?.problems).toEqual({})
+})
+
+test('run times that failed here and that another session has read since are asked for as soon as this one leads again, not said to fail for half an hour', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  let isDown = true
+  const { store } = engine(on, { mrs: [rawMr(12)], isDown: false }, {}, {}, { glitch: operation => (operation === 'Usual' && isDown ? 503 : undefined) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  expect((await gitlabCommand($)).text).toContain('usual: ')
+  isDown = false
+  store.set('lease', { owner: 'other', renewedAt: clock.now() })
+  store.set('snapshot', snapshotOf([sharedCard(12)], 'other', clock.now()))
+  await clock.advance(4_000)
+  store.delete('lease')
+  await clock.advance(2 * 60_000)
+  expect((await gitlabCommand($)).text).toBe('GitLab pane open')
+})
+
+test('a reload does not silence a failure to read the run times until they are next due', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const { store } = engine(on, { mrs: [rawMr(12)], isDown: false }, {}, {}, { glitch: operation => (operation === 'Usual' ? 503 : undefined) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  // Loaded again before a read has shared the failure, so no snapshot tells of it.
+  expect(readSnapshot(store.get('snapshot'))?.problems).toEqual({})
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(2 * 60_000)
+  expect((await gitlabCommand($)).text).toMatch(/usual: .*503/u)
+})
+
+test('a session that begins to lead before a read is due says what the last leader failed with, and still does once GitLab is down', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const fake: Fake = { mrs: [rawMr(12)], isDown: false }
+  const usual = { kind: 'server' as const, message: 'gitlab.com/g/p: HTTP 503', at: NOW }
+  const { store, gitlab } = engine(on, fake, { snapshot: snapshotOf([sharedCard(12)], 'other', NOW, { problems: { usual } }) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(4_000)
+  expect(operations(gitlab.requests)).toEqual([])
+  fake.isDown = true
+  expect((await gitlabCommand($)).text).toContain('usual: gitlab.com/g/p: HTTP 503')
+  await clock.settle()
+  expect((await gitlabCommand($)).text).toContain('usual: gitlab.com/g/p: HTTP 503')
+  expect(Object.keys(readSnapshot(store.get('snapshot'))?.problems ?? {})).toEqual(['gitlab', 'usual'])
+})
+
 test('once no session leads, what the last one that did reported is no longer listed', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   const { store, panes } = engine(on, { mrs: [], isDown: false })
