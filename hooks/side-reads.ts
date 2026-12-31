@@ -160,11 +160,9 @@ function readSuggestions($: EngineInterface, rows: readonly MrCard[]): Promise<v
     const [known, users] = await Promise.all([readSuggestedKnown($), readUsers($)])
     const failures: Failure[] = []
     const kept: [string, Suggested[string]][] = []
-    let isUnasked = false
     for (const card of rows) {
       const held = known[card.key]
       const fate = suggestionsFor(card, users[card.host] ?? null)
-      isUnasked ||= fate === 'keep'
       if (fate === 'keep' && held !== undefined) {
         kept.push([card.key, held])
       }
@@ -188,8 +186,7 @@ function readSuggestions($: EngineInterface, rows: readonly MrCard[]): Promise<v
     }
     if (failures.length > 0) {
       await record($, 'suggested', together(failures))
-    } else if (!isUnasked) {
-      // While an MR waits for the inbox to say who the user is, what the last ask failed with is still the last thing known.
+    } else {
       await clear($, 'suggested')
     }
   })

@@ -114,15 +114,15 @@ export function readBrowse($: EngineInterface): Promise<string> {
   return read($, jiraAtom)
 }
 
-/** A mod loading takes its settings and forgets which pictures failed, so each is tried again. */
+/** A mod loading takes its settings and forgets which pictures and run times failed, so each is tried again. */
 export async function startData($: EngineInterface, jiraSite: unknown, hosts: readonly string[]): Promise<void> {
   await update($, jiraAtom, () => browseUrl(jiraSite))
   await update($, hostsAtom, () => [...hosts])
   await update($, unreachableAtom, () => [])
   // A reload mid-read never reaches the read's own reset, and a session that follows never writes this.
   await update($, readingAtom, () => false)
-  // Its failures are forgotten too, so a session that led takes up its own last word on them as it would another's (`takeOver`).
-  await setRole($, 'idle')
+  // Whether the run times last failed is forgotten too, so the next read asks for them again and not half an hour on.
+  await changeReads($, reads => ({ ...reads, usualAt: null }))
 }
 
 /**

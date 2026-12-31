@@ -47,7 +47,7 @@ export async function readLeaderProblems($: EngineInterface) {
 }
 
 /**
- * This session begins to lead, or leads on after a reload. Until it reads, it takes the last leader's word for what failed,
+ * This session begins to lead. Until it reads, it takes the last leader's word for what failed,
  * as it may have missed that or let it go while nobody led. Run times known to have failed are asked for again at its first
  * read and not at their pace, as another session may have read them since, or may never have told that they still fail.
  */
