@@ -29,14 +29,17 @@ const HOST = process.env.GITLAB_PANE_HOST ?? 'gitlab.com'
 /** Beside the packaged server, the panel `build.ts` bundled. */
 const BUILT_PANEL = new URL('./panel.bundled.html', import.meta.url)
 
+/** Characters an MR's key and address are cut to: both end in its number, so a cut one names no MR. Far past any real path. */
+const PLACE_ROOM = 2_000
+
 /**
  * What the model reads of a row: where it is and what stands in its way, in the pane's own words. Titles, faces and
  * quoted comments go to the panel alone (`_meta`), as does the key a press is made with. The key and address hold the
  * project's path, and verdict and blocker words can carry job names, so all pass through `foreign` like any text from GitLab.
  */
 const forModel = (row: RowModel) => ({
-  key: foreign(row.key, URL_ROOM),
-  url: foreign(row.mr.href, URL_ROOM),
+  key: foreign(row.key, PLACE_ROOM),
+  url: foreign(row.mr.href, PLACE_ROOM),
   verdict: row.verdict !== null ? foreign(row.verdict.words) : null,
   blocker: row.blocker !== null ? foreign(row.blocker.text) : null,
   move: row.verdict?.move?.label ?? null,

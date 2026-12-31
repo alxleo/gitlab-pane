@@ -40,9 +40,9 @@ const refusing = await clientOf(
   })
 )
 
-// A project whose path has a line break and an invisible character, and is longer than the 80 characters a name is cut to.
-const RAW_PATH = `g/\u202Enot\n\n${'nested/'.repeat(12)}p`
-const CLEAN_PATH = `g/not ${'nested/'.repeat(12)}p`
+// A project whose path has a line break and an invisible character, and is longer than the 300 characters other addresses are cut to.
+const RAW_PATH = `g/\u202Enot\n\n${'nested/'.repeat(50)}p`
+const CLEAN_PATH = `g/not ${'nested/'.repeat(50)}p`
 const oddlyNamed = await clientOf(fakeGitLab([rawMr(9, { project: project(RAW_PATH), webUrl: `https://gitlab.com/${RAW_PATH}/-/merge_requests/9` })]))
 
 const moveOf = (row: RowModel | undefined) => row?.verdict?.move ?? null
