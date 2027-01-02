@@ -487,10 +487,7 @@ export type InboxTodosQuery = {
               author: { username: string; name: string } | null
               project: { fullPath: string }
             }
-          | { webUrl: string }
-          | { webUrl: string }
           | { webUrl: string | null }
-          | { webUrl: string }
           | null
       } | null> | null
     } | null
@@ -521,10 +518,7 @@ export type InboxTodosPlainQuery = {
               author: { username: string; name: string } | null
               project: { fullPath: string }
             }
-          | { webUrl: string }
-          | { webUrl: string }
           | { webUrl: string | null }
-          | { webUrl: string }
       } | null> | null
     } | null
   } | null

@@ -58,25 +58,14 @@ export type MoveKind = 'merge' | 'rebase' | 'rebase-merge' | 'conflicts'
  * reply's text), so a confirm holds for what the person saw and nothing newer.
  */
 export type Write<Kind extends string = string> =
-  | { kind: Kind; state: 'armed' | 'sent' | 'handed'; on: string; at: number }
-  | { kind: Kind; state: 'failed'; on: string; at: number; say: string }
+  { kind: Kind; state: 'armed' | 'sent' | 'handed'; on: string; at: number } | { kind: Kind; state: 'failed'; on: string; at: number; say: string }
 
 /** A press this session made on a move, by card key, kept until the MR's head moves (`on`). */
 export type Pressed = Write<MoveKind>
 
 /** What happened to an MR that an inbox rule counts; each has its own glyph and word in the pane. */
 export type InboxKind =
-  | 'changes_requested'
-  | 'unapproved'
-  | 'approved'
-  | 'review'
-  | 'comment'
-  | 'mentioned'
-  | 'review_requested'
-  | 'pushed'
-  | 'merged'
-  | 'build_failed'
-  | 'unmergeable'
+  'changes_requested' | 'unapproved' | 'approved' | 'review' | 'comment' | 'mentioned' | 'review_requested' | 'pushed' | 'merged' | 'build_failed' | 'unmergeable'
 
 export type Job = {
   name: string
