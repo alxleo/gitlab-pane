@@ -175,10 +175,7 @@ export type Fresh = {
  * ended, `isDone` when it did what was pressed for (or as much as GitLab allows yet).
  */
 export type Step =
-  | { does: 'rebase' }
-  | { does: 'merge'; head: string; strategy: MergeStrategyEnum | null; squash: boolean }
-  | { does: 'wait' }
-  | { does: 'stop'; say: string; isDone: boolean }
+  { does: 'rebase' } | { does: 'merge'; head: string; strategy: MergeStrategyEnum | null; squash: boolean } | { does: 'wait' } | { does: 'stop'; say: string; isDone: boolean }
 
 const done = (say: string): Step => ({ does: 'stop', say, isDone: true })
 const failed = (say: string): Step => ({ does: 'stop', say, isDone: false })
